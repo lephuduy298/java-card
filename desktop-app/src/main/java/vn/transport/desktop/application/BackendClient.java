@@ -1,0 +1,82 @@
+package vn.transport.desktop.application;
+import java.net.*;
+import java.net.http.*;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import com.fasterxml.jackson.databind.*;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import vn.transport.desktop.model.Profile;
+
+/** Staff session belongs only to this desktop process; terminal HTTP key is separate from browser sessions. */
+public final class BackendClient {
+    public static final class Failure extends IllegalStateException {
+        private final int status;
+        public Failure(int status,String message) {super(message);this.status=status;}
+        public int status() {return status;}
+    }
+    private final ObjectMapper json=new ObjectMapper().registerModule(new JavaTimeModule());
+    private final HttpClient http=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ORIGINAL_SERVER)).connectTimeout(Duration.ofSeconds(5)).build();
+    private final URI base;
+    private final String terminalId,key;
+    private String csrf="",actor="",bridgeGrant="";
+    public BackendClient(String url,Path credentialFile) throws Exception {
+        base=URI.create(url.replaceAll("/+$",""));
+        if(base.getHost()==null||base.getUserInfo()!=null||base.getQuery()!=null||base.getFragment()!=null||!Set.of("","/").contains(base.getPath())
+            ||!("https".equals(base.getScheme())||("http".equals(base.getScheme())&&Set.of("127.0.0.1","localhost").contains(base.getHost())))) throw new IllegalArgumentException("Backend phải là địa chỉ localhost hoặc HTTPS hợp lệ.");
+        Properties p=new Properties(); try(var in=Files.newInputStream(credentialFile)) { p.load(in); }
+        terminalId=p.getProperty("terminal.id"); key=p.getProperty("terminal.key");
+        if(terminalId==null||key==null) throw new IllegalArgumentException("Thiếu credential quầy. Chạy backend mới trước.");
+    }
+    public String base() { return base.toString(); }
+    public String actor() { return actor; }
+    public String terminalId(){return terminalId;}
+    public Issuance authorizeBridge(String grant,UUID issuance) throws Exception {
+        if(grant==null||!grant.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Quyền kết nối không hợp lệ.");
+        bridgeGrant=grant;Issuance i=previewIssuance(issuance);actor=i.createdBy();return i;
+    }
+    public void login(String username,char[] password) throws Exception {
+        try {
+            csrf=send("GET","/api/v1/auth/csrf",null,false).path("token").asText();
+            JsonNode user=send("POST","/api/v1/auth/login",Map.of("username",username,"password",new String(password)),false);
+            boolean allowed=false; for(JsonNode role:user.path("roles")) if(role.asText().equals("ADMIN")||role.asText().equals("OPERATOR")) allowed=true;
+            if(!allowed) throw new IllegalStateException("Tài khoản không có quyền phát hành.");
+            actor=user.path("username").asText(); csrf=send("GET","/api/v1/auth/csrf",null,false).path("token").asText();
+        } finally { Arrays.fill(password,'\0'); }
+    }
+    public java.util.List<Issuance> issuanceRequests() throws Exception {return json.readerForListOf(Issuance.class).readValue(send("GET","/api/v1/terminal/issuance-requests",null,true));}
+    public Issuance previewIssuance(UUID id) throws Exception {return json.treeToValue(send("GET","/api/v1/terminal/issuances/"+id+"/request",null,true),Issuance.class);}
+    public Issuance claimIssuance(UUID id) throws Exception {return json.treeToValue(send("POST","/api/v1/terminal/issuances/"+id+"/claim",Map.of(),true),Issuance.class);}
+    public java.util.List<CardOperation> operationRequests() throws Exception {return json.readerForListOf(CardOperation.class).readValue(send("GET","/api/v1/terminal/card-operation-requests",null,true));}
+    public byte[] operationPhoto(UUID id) throws Exception {return Base64.getDecoder().decode(send("GET","/api/v1/terminal/card-operations/"+id+"/photo",null,true).path("photoBase64").asText());}
+    public Issuance reserve(UUID request,String name,LocalDate birth,int priority) throws Exception {
+        return json.treeToValue(send("POST","/api/v1/terminal/issuances",Map.of("clientRequestId",request,"fullName",name,"birthDate",birth,"priorityCode",priority),true),Issuance.class);
+    }
+    public Issuance lookup(UUID request) throws Exception { return json.treeToValue(send("GET","/api/v1/terminal/issuances/by-client/"+request,null,true),Issuance.class); }
+    public Issuance confirm(Issuance i,Profile p) throws Exception {
+        return json.treeToValue(send("POST","/api/v1/terminal/issuances/"+i.id()+"/confirm",Map.of("protocolVersion",2,"profileVersion",1,"cardHandle",i.cardHandle(),"cardCode",p.cardId(),"fullName",p.name(),"birthDate",p.birthDate(),"priorityCode",p.priorityCode()),true),Issuance.class);
+    }
+    public void uncertain(Issuance i) { try { send("POST","/api/v1/terminal/issuances/"+i.id()+"/uncertain",Map.of(),true); } catch(Exception ignored) { } }
+    public JsonNode maintenance(String handle) throws Exception { return send("GET","/api/v1/cards/by-handle/"+handle+"/maintenance",null,false); }
+    public CardOperation reserveOperation(Map<String,Object> request) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations",request,true),CardOperation.class); }
+    public CardOperation operation(UUID id) throws Exception { return json.treeToValue(send("GET","/api/v1/terminal/card-operations/"+id,null,true),CardOperation.class); }
+    public CardOperation claimOperation(UUID id) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/claim",Map.of(),true),CardOperation.class); }
+    public CardOperation confirmOperation(UUID id,Map<String,Object> observed) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/confirm",observed,true),CardOperation.class); }
+    private JsonNode send(String method,String path,Object body,boolean terminal) throws Exception {
+        HttpRequest.Builder builder=HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(10)).header("Accept","application/json");
+        if(terminal) {builder.header("X-Terminal-Id",terminalId).header("X-Terminal-Key",key);if(!bridgeGrant.isEmpty())builder.header("X-Bridge-Grant",bridgeGrant);}
+        if(!method.equals("GET")) builder.header("X-CSRF-TOKEN",csrf);
+        byte[] payload=body==null?new byte[0]:json.writeValueAsBytes(body);
+        HttpResponse<String> response;
+        try {
+            builder.header("Content-Type","application/json").method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofByteArray(payload));
+            response=http.send(builder.build(),HttpResponse.BodyHandlers.ofString());
+        } finally { Arrays.fill(payload,(byte)0); }
+        if(response.statusCode()<200||response.statusCode()>=300) {
+            String message="Backend từ chối yêu cầu (HTTP "+response.statusCode()+").";
+            try { message=json.readTree(response.body()).path("message").asText(message); } catch(Exception ignored) { }
+            throw new Failure(response.statusCode(),message);
+        }
+        return response.body().isBlank()?json.createObjectNode():json.readTree(response.body());
+    }
+}

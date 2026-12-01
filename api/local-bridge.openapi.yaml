@@ -1,0 +1,77 @@
+openapi: 3.0.3
+info:
+  title: Local card bridge and scoped backend grants
+  version: 1.0.0
+  description: >-
+    Same-machine development only. Browser PIN is only sent to loopback8765, never backend8080.
+    Default bridge Origins are http://127.0.0.1:4200 and http://localhost:4200; exact Host required.
+    Pairing token is random per process, no cookie or wildcard CORS. Unknown fields rejected.
+servers:
+  - url: http://127.0.0.1:8765
+paths:
+  /bridge/status:
+    get:
+      security: [{pairing: []}]
+      summary: Enumerate local readers without verifying PIN
+      responses:
+        '200': {description: 'terminalId, backend URL, busy flag, readers array'}
+        '401': {description: Wrong pairing code}
+        '403': {description: Origin or Host denied}
+  /bridge/issue:
+    post:
+      security: [{pairing: []}]
+      summary: Issue or reconcile one bound web request
+      description: Serial device access; body maximum4096 bytes. PIN is wiped from application-owned buffers after use.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [issuanceId, grant, reader, pin, mode]
+              properties:
+                issuanceId: {type: string, format: uuid}
+                grant: {type: string, description: Scoped token minted by backend, pattern: '^[a-f0-9]{64}$'}
+                reader: {type: string, maxLength: 256}
+                pin: {type: string, pattern: '^[0-9]{6}$', writeOnly: true}
+                mode: {type: string, enum: [ISSUE, RECOVER]}
+      responses:
+        '200': {description: 'id/cardCode/status/message; CONFIRMED only after required photo completes; ISSUING may require explicit continuation'}
+        '400': {description: Invalid request, no PIN echoed}
+        '401': {description: Wrong pairing code}
+        '403': {description: Origin/Host or backend delegation denied}
+        '409': {description: Busy, wrong card/PIN, pending journal or uncertain outcome; reconcile explicitly}
+        '413': {description: Body over limit}
+        '415': {description: JSON required}
+        '502': {description: Backend unavailable}
+  /api/v1/bridge/grants:
+    servers:
+      - url: http://127.0.0.1:8080
+    post:
+      security: [{staffSession: []}]
+      summary: Mint five-minute RAM-only scoped delegation, CSRF required
+      description: >-
+        Requires enabled ADMIN/OPERATOR creator and enabled terminal. No PIN accepted.
+        Token usage additionally requires terminal key; valid web session is checked on each request.
+        Scope is only this issuance and its backend-linked initial-photo operation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [issuanceId, terminalId]
+              properties:
+                issuanceId: {type: string, format: uuid}
+                terminalId: {type: string}
+      responses:
+        '200': {description: 'token, expiresAt, actor; never log or persist token'}
+        '400': {description: Invalid fields, including unexpected PIN}
+        '403': {description: Wrong role/session/owner/terminal/CSRF}
+        '429': {description: Active grant limit reached}
+components:
+  securitySchemes:
+    pairing: {type: http, scheme: bearer, description: Ephemeral local pairing code}
+    staffSession: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}

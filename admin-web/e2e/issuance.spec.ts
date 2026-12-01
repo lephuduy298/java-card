@@ -1,0 +1,23 @@
+import {test,expect} from '@playwright/test';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+test('issued source-harness card is visible, searchable and has correct details',async({page})=>{
+  test.skip(process.env['ISSUANCE_E2E']!=='true','Requires isolated issuance backend and the Java end-to-end harness.');
+  const result=JSON.parse(readFileSync(resolve('../integration-tests/target/issuance-e2e/result.json'),'utf8'));
+  await page.goto('/login');
+  await page.getByLabel('Tên đăng nhập',{exact:true}).fill(process.env['E2E_USERNAME']!);
+  await page.getByLabel('Mật khẩu',{exact:true}).fill(process.env['E2E_PASSWORD']!);
+  await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+  await page.getByRole('navigation',{name:'Điều hướng chính'}).getByRole('link',{name:'Danh sách thẻ',exact:false}).click();
+  await expect(page.getByRole('heading',{name:'Danh sách thẻ',exact:true})).toBeVisible();
+  await page.getByLabel('Tìm mã thẻ hoặc họ tên').fill(result.normalCode);
+  await page.getByRole('button',{name:'Tìm kiếm',exact:true}).click();
+  await expect(page.getByRole('cell',{name:result.normalCode,exact:true})).toBeVisible();
+  await expect(page.getByRole('cell',{name:'Nguyễn Kiểm Thử',exact:true})).toBeVisible();
+  await page.screenshot({path:'test-results/issuance-list.png',fullPage:true});
+  await page.getByRole('link',{name:'Xem chi tiết',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Chi tiết thẻ',exact:true})).toBeVisible();
+  await expect(page.locator('section.panel').first().getByText('29/02/2000',{exact:true})).toBeVisible();
+  await expect(page.getByText('Quầy báo cáo · chưa có chữ ký thẻ',{exact:true})).toBeVisible();
+  await page.screenshot({path:'test-results/issuance-detail.png',fullPage:true});
+});

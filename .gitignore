@@ -1,0 +1,17 @@
+**/target/
+card-applet/bin/
+config/local.properties
+*.log
+.m2/
+.local/
+.npm-cache/
+**/node_modules/
+admin-web/.angular/
+admin-web/dist/
+admin-web/playwright-report/
+admin-web/test-results/
+infra/.env
+.idea/
+*.iml
+**/application-local.properties
+**/application-local.yml

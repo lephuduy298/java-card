@@ -1,0 +1,119 @@
+# Direct web PIN goes only to loopback: see local-bridge.openapi.yaml. Backend still rejects PIN.
+openapi: 3.0.3
+info:
+  title: Web prepared work requests and counter execution
+  version: 1.0.0
+  description: >-
+    Flyway V4, extends foundation/issuance/maintenance APIs. Browser prepares identity/profile/photo;
+    counter writes card and handles PIN locally. No PIN is accepted in these request bodies.
+    Same creator claims at one terminal. Photos are temporary pending-request payloads, deleted from
+    operational tables after successful photo confirmation. Terminal legacy creation APIs remain compatible.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - session: []
+paths:
+  /api/v1/issuance-requests:
+    post:
+      summary: Prepare immutable issuance request on web (ADMIN/OPERATOR + CSRF)
+      description: Idempotent by clientRequestId, including profile and prepared photo digest; new request has no terminal until claimed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientRequestId, fullName, birthDate, priorityCode]
+              properties:
+                clientRequestId: {type: string, format: uuid}
+                fullName: {type: string, description: NFC, max 120 UTF-8 bytes}
+                birthDate: {type: string, format: date}
+                priorityCode: {type: integer, minimum: 0, maximum: 3}
+                photoBase64: {type: string, description: 'Optional raw base64 JPEG/PNG, no data-URL prefix; source <=2MB/4M pixels, prepared JPEG <=2048 bytes'}
+      responses:
+        '200': {description: 'Issuance Card including id, clientRequestId, requestSource=WEB, photoDigest, nullable terminalId/photoOperationId; ISSUING is not evidence of writing a card'}
+        '400': {description: Invalid profile/photo or unknown fields (including PIN)}
+        '403': {description: Wrong role/owner/CSRF}
+        '409': {description: Reused ID with different immutable content}
+  /api/v1/card-photo-requests:
+    post:
+      summary: Prepare replacement photo for confirmed card (ADMIN/scoped OPERATOR + CSRF)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, cardHandle, expectedRevision, photoBase64]
+              properties:
+                id: {type: string, format: uuid}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                expectedRevision: {type: integer, minimum: 1, maximum: 32766}
+                photoBase64: {type: string, description: Same source limits as issuance}
+      responses:
+        '200': {description: 'PHOTO operation with immutable length/digest; card snapshot is unchanged'}
+        '400': {description: Invalid photo or fields}
+        '403': {description: Wrong role/scope/CSRF}
+        '409': {description: Stale revision, another pending request or reused ID with different content}
+  /api/v1/terminal/issuance-requests:
+    get:
+      security: &terminalSecurity
+        - session: []
+          terminalId: []
+          terminalKey: []
+      summary: Up to 100 creator-owned web issuances, unassigned or assigned to this terminal
+      description: Includes confirmed profiles with initial-photo operation still pending.
+      responses:
+        '200': {description: Array of issuance cards}
+        '403': {description: Invalid staff or terminal credential}
+  /api/v1/terminal/issuances/{id}/request:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      security: *terminalSecurity
+      summary: Preview immutable profile/photo metadata before writing
+      responses:
+        '200': {description: Issuance card}
+        '403': {description: Wrong creator/terminal}
+        '404': {description: Not found}
+  /api/v1/terminal/issuances/{id}/claim:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: *terminalSecurity
+      summary: Bind issuance to creator and terminal (CSRF required), idempotently
+      responses:
+        '200': {description: Bound issuance card, no APDU performed by server}
+        '403': {description: Wrong creator/terminal/CSRF}
+  /api/v1/terminal/card-operation-requests:
+    get:
+      security: *terminalSecurity
+      summary: Up to 100 creator-owned pending PROFILE/PHOTO operations
+      responses:
+        '200': {description: Array of operations; PIN operations are not web work}
+        '403': {description: Invalid staff/terminal}
+  /api/v1/terminal/card-operations/{id}/photo:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      security: *terminalSecurity
+      summary: Get prepared JPEG for a PHOTO operation bound to this staff and terminal
+      responses:
+        '200':
+          description: Temporary photo payload, not the card photo or a profile snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photoBase64]
+                properties:
+                  photoBase64: {type: string, format: byte}
+        '403': {description: Wrong staff/terminal}
+        '404': {description: Payload no longer available}
+        '409': {description: Not PHOTO or already confirmed}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}

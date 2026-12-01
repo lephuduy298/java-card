@@ -1,0 +1,6 @@
+package javacard.framework;
+public interface ISO7816 {
+    byte OFFSET_CLA=0, OFFSET_INS=1, OFFSET_P1=2, OFFSET_P2=3, OFFSET_LC=4, OFFSET_CDATA=5;
+    short SW_CLA_NOT_SUPPORTED=(short)0x6E00, SW_INS_NOT_SUPPORTED=(short)0x6D00,
+        SW_INCORRECT_P1P2=(short)0x6A86, SW_WRONG_LENGTH=(short)0x6700, SW_SECURITY_STATUS_NOT_SATISFIED=(short)0x6982;
+}

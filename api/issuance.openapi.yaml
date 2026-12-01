@@ -1,0 +1,155 @@
+# Current web preparation/claim/photo payload APIs: web-work.openapi.yaml (Flyway V4).
+openapi: 3.0.3
+info:
+  title: Transport Admin — Issuance API
+  version: 0.2.0
+  description: |
+    W1 issuance only, TERMINAL_REPORTED evidence. No financial operation or PIN in HTTP.
+    Staff login/CSRF from foundation.openapi.yaml is required. Terminal writes additionally require a registered enabled counter key.
+    Browser ADMIN can view all, OPERATOR only own records, AUDITOR sees masked name/birth/priority/digest.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - session: []
+paths:
+  /api/v1/terminal/issuances:
+    post:
+      summary: Reserve identifiers, idempotent by clientRequestId and canonical profile digest
+      security:
+        - session: []
+          csrf: []
+          terminalId: []
+          terminalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientRequestId, fullName, birthDate, priorityCode]
+              properties:
+                clientRequestId: {type: string, format: uuid}
+                fullName: {type: string, description: 'NFC, nonblank, max 120 UTF-8 bytes, no control characters'}
+                birthDate: {type: string, format: date, description: '1900-01-01 through today in Asia/Ho_Chi_Minh'}
+                priorityCode: {type: integer, minimum: 0, maximum: 3}
+      responses:
+        '200': {$ref: '#/components/responses/Card'}
+        '400': {description: Invalid profile/JSON, including any PIN field}
+        '403': {description: Invalid role/terminal credential or reservation owned by another actor/terminal}
+        '409': {description: Same request ID with different profile digest}
+  /api/v1/terminal/issuances/by-client/{id}:
+    get:
+      summary: Lookup own pending reservation for recovery
+      security:
+        - session: []
+          terminalId: []
+          terminalKey: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200': {$ref: '#/components/responses/Card'}
+        '403': {description: Scope or terminal denied}
+        '404': {description: Request not yet found; not proof an earlier HTTP request cannot still complete}
+  /api/v1/terminal/issuances/{id}/confirm:
+    post:
+      summary: Confirm observed card identity/profile; idempotent and not cryptographic proof in G2
+      security:
+        - session: []
+          csrf: []
+          terminalId: []
+          terminalKey: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [protocolVersion,profileVersion,cardHandle,cardCode,fullName,birthDate,priorityCode]
+              properties:
+                protocolVersion: {type: integer, enum: [2]}
+                profileVersion: {type: integer, enum: [1]}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                cardCode: {type: string}
+                fullName: {type: string}
+                birthDate: {type: string, format: date}
+                priorityCode: {type: integer, minimum: 0, maximum: 3}
+      responses:
+        '200': {$ref: '#/components/responses/Card'}
+        '409': {description: Readback does not match the reserved identity/profile}
+  /api/v1/terminal/issuances/{id}/uncertain:
+    post:
+      summary: Mark ambiguous write UNKNOWN; never downgrade CONFIRMED
+      security:
+        - session: []
+          csrf: []
+          terminalId: []
+          terminalKey: []
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200': {$ref: '#/components/responses/Card'}
+  /api/v1/cards:
+    get:
+      summary: Scoped/paged registry, including reservations not yet confirmed
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+        - {in: query, name: size, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: q, schema: {type: string, maxLength: 120}, description: 'Literal code/name substring; AUDITOR searches code only'}
+        - {in: query, name: status, schema: {type: string, enum: ['',ISSUING,UNKNOWN,CONFIRMED]}}
+      responses:
+        '200':
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Card'}}
+                  page: {type: integer}
+                  size: {type: integer}
+                  total: {type: integer, format: int64}
+  /api/v1/cards/{id}:
+    get:
+      summary: Card registration details with the same scope/masking as list
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      responses:
+        '200': {$ref: '#/components/responses/Card'}
+        '403': {description: Outside operator scope}
+        '404': {description: Not found}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    csrf: {type: apiKey, in: header, name: X-CSRF-TOKEN}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}
+  parameters:
+    Id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Card:
+      description: Reservation or confirmed registry record; never contains PIN/key/financial balance
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Card'}
+  schemas:
+    Card:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        clientRequestId: {type: string, format: uuid}
+        terminalId: {type: string}
+        createdBy: {type: string}
+        cardHandle: {type: string}
+        cardCode: {type: string}
+        fullName: {type: string, description: 'Registration name, or Đã ẩn for AUDITOR'}
+        birthDate: {type: string, format: date, nullable: true}
+        priorityCode: {type: integer, description: '-1 when masked'}
+        requestDigest: {type: string, nullable: true}
+        status: {type: string, enum: [ISSUING,UNKNOWN,CONFIRMED]}
+        evidenceLevel: {type: string, enum: [TERMINAL_REPORTED]}
+        createdAt: {type: string, format: date-time}
+        confirmedAt: {type: string, format: date-time, nullable: true}

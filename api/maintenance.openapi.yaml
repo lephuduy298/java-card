@@ -1,0 +1,129 @@
+# Current web preparation/claim/photo payload APIs: web-work.openapi.yaml (Flyway V4).
+openapi: 3.0.3
+info:
+  title: Transport Card Maintenance API
+  version: 1.0.0
+  description: >-
+    G2 development, TERMINAL_REPORTED. Uses session/CSRF from foundation.openapi.yaml.
+    All terminal paths additionally require X-Terminal-Id and X-Terminal-Key.
+    PIN, hashes derived from PIN, photo bytes and APDU payloads are never accepted.
+    One pending operation per card. Original issuance evidence remains immutable.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - staffSession: []
+paths:
+  /api/v1/cards/by-handle/{handle}/maintenance:
+    parameters:
+      - {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+    get:
+      summary: Current snapshot and last 100 operations, respecting card scope
+      description: ADMIN all; OPERATOR own issued cards; AUDITOR only masked=true/message.
+      responses:
+        '200': {description: 'snapshot (revision, fullName, birthDate, priorityCode, photoLength, observedAt), operations and evidenceLevel; or masked result'}
+        '403': {description: Outside staff scope}
+        '409': {description: Issuance not confirmed}
+  /api/v1/card-operations:
+    post:
+      summary: Create web PROFILE request, ADMIN or scoped OPERATOR
+      description: Requires X-CSRF-TOKEN. Creator must claim at a terminal under the same staff identity.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Request'}
+      responses:
+        '200': {description: Pending request or idempotent replay}
+        '400': {description: Invalid fields or non-PROFILE web request}
+        '403': {description: Permission or CSRF failure}
+        '409': {description: Stale revision, pending operation or reused ID with different content}
+  /api/v1/terminal/card-operations:
+    post:
+      summary: Reserve PROFILE, PHOTO or PIN operation
+      security: &terminalSecurity
+        - staffSession: []
+          terminalId: []
+          terminalKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Request'}
+      responses:
+        '200': {description: Operation including id/cardHandle/kind/expectedRevision/status and bound actor/terminal}
+        '400': {description: Invalid request}
+        '403': {description: Missing CSRF or wrong staff/terminal/scope}
+        '409': {description: Pending operation or version/content conflict}
+  /api/v1/terminal/card-operations/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    get:
+      security: *terminalSecurity
+      summary: Lookup using bound staff and terminal credentials
+      responses:
+        '200': {description: Operation}
+        '403': {description: Wrong staff/terminal}
+        '404': {description: Not found}
+  /api/v1/terminal/card-operations/{id}/claim:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      security: *terminalSecurity
+      summary: Bind a web request to the creator's terminal, idempotently
+      responses:
+        '200': {description: Bound operation}
+        '403': {description: Wrong creator/terminal or missing CSRF}
+  /api/v1/terminal/card-operations/{id}/confirm:
+    parameters:
+      - {$ref: '#/components/parameters/Id'}
+    post:
+      security: *terminalSecurity
+      summary: Confirm matching applet receipt and observed data, idempotently
+      description: >-
+        Requires terminal headers and CSRF. PROFILE must include readback fields;
+        PHOTO must include readback SHA-256 and length; PIN includes metadata only.
+        Confirmation updates snapshot revision and records server time atomically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operationId, cardHandle, kind, revision, photoLength]
+              properties:
+                operationId: {type: string, format: uuid}
+                cardHandle: {type: string}
+                kind: {type: string, enum: [PROFILE, PHOTO, PIN]}
+                revision: {type: integer, minimum: 2, maximum: 32767}
+                photoLength: {type: integer, minimum: 0, maximum: 2048}
+                fullName: {type: string}
+                birthDate: {type: string, format: date}
+                priorityCode: {type: integer, minimum: 0, maximum: 3}
+                photoDigest: {type: string, pattern: '^[a-f0-9]{64}$'}
+      responses:
+        '200': {description: CONFIRMED operation, original confirmedAt preserved on replay}
+        '403': {description: Wrong staff/terminal or missing CSRF}
+        '409': {description: Receipt/readback/version mismatch}
+components:
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    Request:
+      type: object
+      additionalProperties: false
+      required: [id, cardHandle, kind, expectedRevision]
+      properties:
+        id: {type: string, format: uuid}
+        cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+        kind: {type: string, enum: [PROFILE, PHOTO, PIN]}
+        expectedRevision: {type: integer, minimum: 1, maximum: 32766}
+        fullName: {type: string, description: 'PROFILE only, NFC, 1..120 UTF-8 bytes'}
+        birthDate: {type: string, format: date, description: PROFILE only, 1900..today in Vietnam}
+        priorityCode: {type: integer, minimum: 0, maximum: 3}
+        photoLength: {type: integer, minimum: 0, maximum: 2048}
+        photoDigest: {type: string, description: PHOTO only, SHA-256 of prepared JPEG bytes}

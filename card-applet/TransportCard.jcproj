@@ -1,0 +1,8 @@
+<JavaCardProject name="TransportCard">
+<USER>
+<PKG name="vn.transport.card" aid="F0 54 52 41 4E 01" major="1" minor="0">
+<APPLET aid="F0 54 52 41 4E 01 01" instanceaid="" parameter="" authority="" privileges="" index="-14360" name="TransportApplet"/>
+</PKG>
+<Libs/>
+</USER>
+</JavaCardProject>
