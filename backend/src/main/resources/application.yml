@@ -29,6 +29,7 @@ spring:
     time-zone: UTC
     deserialization:
       fail-on-unknown-properties: true
+      accept-float-as-int: false
 app:
   bootstrap:
     # Public credentials for the local demo only. Override or disable outside localhost.

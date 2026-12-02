@@ -21,7 +21,7 @@ public final class ApduCodec {
     public static CardStatus status(byte[] data) throws CardError {
         if (data.length != 4 || (data[0] != 1 && data[0] != 2) || data[1]<0 || data[1]>2
                 || (data[0]==1 && data[1]==0) || data[2]<0 || data[2]>5
-                || data[3]!=(data[0]==1?1:3) || ((data[1]==2)!=(data[2]==0)))
+                || (data[0]==1?data[3]!=1:data[3]!=3&&data[3]!=7&&data[3]!=15) || ((data[1]==2)!=(data[2]==0)))
             throw malformed();
         return new CardStatus(data[0], data[1], data[2], data[3]);
     }

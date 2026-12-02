@@ -19,7 +19,8 @@ public class TerminalCredentialFilter extends OncePerRequestFilter {
         if(auth==null || auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_ADMIN")||a.getAuthority().equals("ROLE_OPERATOR"))) { reject(res); return; }
         String id=req.getHeader("X-Terminal-Id"), key=req.getHeader("X-Terminal-Key");
         if(id==null || !id.matches("[A-Z0-9_-]{3,64}") || key==null || !key.matches("[a-f0-9]{64}")) { reject(res); return; }
-        var hashes=jdbc.queryForList("SELECT key_hash FROM terminals WHERE terminal_id=? AND enabled=1 AND role='QUAY_DICH_VU'",String.class,id);
+        boolean travel=req.getRequestURI().equals("/api/v1/terminal/context")||req.getRequestURI().equals("/api/v1/terminal/reconciliation-requests")||req.getRequestURI().equals("/api/v1/terminal/travel-intents")||req.getRequestURI().startsWith("/api/v1/terminal/travel-intents/");
+        var hashes=jdbc.queryForList("SELECT key_hash FROM terminals WHERE terminal_id=? AND enabled=1 AND "+(travel?"role IN ('QUAY_DICH_VU','TRAM_XE_BUYT','TRAM_TAU_DIEN')":"role='QUAY_DICH_VU'"),String.class,id);
         if(hashes.isEmpty() || !MessageDigest.isEqual(hashes.getFirst().getBytes(StandardCharsets.US_ASCII),TerminalBootstrap.hash(key).getBytes(StandardCharsets.US_ASCII))) { reject(res); return; }
         req.setAttribute("terminalId",id); chain.doFilter(req,res);
     }

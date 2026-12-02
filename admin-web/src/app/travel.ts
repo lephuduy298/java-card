@@ -1,0 +1,19 @@
+import {Component,inject,input,signal} from '@angular/core';
+import {HttpClient} from '@angular/common/http';
+import {DatePipe} from '@angular/common';
+import {firstValueFrom} from 'rxjs';
+import {errorMessage} from './auth';
+import {label,money} from './w2-shared';
+interface Pass{passScope:number;passStart:string|null;passEnd:string|null;observedAt:string;}
+interface Travel{id:string;kind:string;status:string;route:number;station:number;date:string;charge:number|null;fee:number;balanceBefore:number;balanceAfter:number|null;result:string|null;reason:string|null;counter:number|null;passScope:number|null;passStart:string|null;passEnd:string|null;createdAt:string;confirmedAt:string|null;}
+@Component({selector:'app-card-travel',imports:[DatePipe],template:`<section class="panel maintenance-panel" role="region" aria-label="Vé và lịch sử hành trình"><div class="panel-heading"><h2>Vé và lịch sử hành trình</h2><button class="button-secondary" (click)="load()" [disabled]="loading()">Làm mới vé</button></div>@if(error()){<p class="error-message" role="alert">{{error()}}</p>}@if(loading()){<p role="status">Đang tải vé…</p>}@else if(masked()){<p>Vé và lịch sử hành trình được ẩn theo quyền tài khoản.</p>}@else if(!error()){
+ @if(snapshot();as s){<dl class="card-detail"><div><dt>Phạm vi vé tháng</dt><dd>{{scopeName(s.passScope)}}</dd></div><div><dt>Từ ngày / đến ngày</dt><dd>{{s.passStart?(s.passStart|date:'dd/MM/yyyy'):'Chưa có vé'}} / {{s.passEnd?(s.passEnd|date:'dd/MM/yyyy'):'Chưa có vé'}}</dd></div><div><dt>Quan sát tại quầy (UTC+7)</dt><dd>{{s.observedAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'}}</dd></div></dl>}@else{<p>Chưa có snapshot vé đã xác nhận.</p>}
+ <p class="notice">Đây là snapshot đã đồng bộ, không phải trạng thái trực tiếp của thẻ. Quầy báo cáo · chưa có chữ ký thẻ. Web chỉ xem; sử dụng hoặc gia hạn vé tại thiết bị với PIN.</p><div class="table-scroll"><table><thead><tr><th>Mã giao dịch</th><th>Loại</th><th>Ngày sử dụng</th><th>Tuyến / phạm vi</th><th>Trạm</th><th>Trạng thái</th><th>Lý do</th><th>Cước ví</th><th>Phí tại quầy</th><th>Ví sau</th><th>Bộ đếm</th><th>Xác nhận (UTC+7)</th></tr></thead><tbody>@for(t of transactions();track t.id){<tr><td class="technical-value">{{t.id}}</td><td>{{label(t.kind)}}</td><td>{{t.date|date:'dd/MM/yyyy'}}</td><td>{{t.kind==='RENEW'?scopeName(t.route):routeName(t.route)}}</td><td>{{t.station||'—'}}</td><td>{{label(t.status)}}</td><td>{{label(t.reason)}}</td><td>{{money(t.charge)}}</td><td>{{money(t.fee)}}</td><td>{{money(t.balanceAfter)}}</td><td>{{t.counter??'Chưa xác nhận'}}</td><td>{{t.confirmedAt?(t.confirmedAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'):'Chưa xác nhận'}}</td></tr>}@empty{<tr><td colspan="12">Chưa có giao dịch vé.</td></tr>}</tbody></table></div>
+ }</section>`})
+export class CardTravelComponent{
+ readonly handle=input.required<string>();private readonly http=inject(HttpClient);readonly snapshot=signal<Pass|null>(null);readonly transactions=signal<Travel[]>([]);readonly masked=signal(false);readonly loading=signal(false);readonly error=signal('');readonly label=label;readonly money=money;
+ scopeName(scope:number):string{return ['Chưa có vé','Tuyến B01','Tuyến M01','Tuyến B01 và M01'][scope]??'Không xác định';}
+ routeName(route:number):string{return ({1:'B01',2:'M01'} as Record<number,string>)[route]??'Không xác định';}
+ ngOnInit():void{void this.load();}
+ async load():Promise<void>{if(this.loading())return;this.loading.set(true);this.error.set('');this.snapshot.set(null);this.transactions.set([]);this.masked.set(false);try{const data=await firstValueFrom(this.http.get<{snapshot:Pass|null;transactions:Travel[];masked?:boolean}>('/api/v1/cards/by-handle/'+encodeURIComponent(this.handle())+'/travel'));this.masked.set(!!data.masked);if(!data.masked){this.snapshot.set(data.snapshot??null);this.transactions.set(data.transactions??[]);}}catch(e){this.error.set(errorMessage(e));}finally{this.loading.set(false);}}
+}

@@ -9,7 +9,7 @@ import javax.imageio.stream.ImageInputStream;
 import org.springframework.stereotype.Component;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.transport.backend.issuance.IssuanceFailure;
-/** Temporary request payloads only. No PIN or card secrets. */
+/** Request payloads and confirmed card photos. No PIN or card secrets. */
 @Component
 public class RequestPhotoStore {
  private final JdbcTemplate db;
@@ -39,4 +39,11 @@ public class RequestPhotoStore {
  public void saveOperation(UUID id,byte[] bytes){db.update("INSERT INTO operation_request_photos VALUES(?,?)",id.toString(),bytes);}
  public byte[] operation(UUID id){var rows=db.query("SELECT content FROM operation_request_photos WHERE operation_id=?",(r,n)->r.getBytes(1),id.toString());if(rows.isEmpty())throw new IssuanceFailure(404,"PHOTO_NOT_AVAILABLE","Ảnh tạm không còn hoặc phiếu đã xác nhận.");return rows.getFirst();}
  public void deleteOperation(UUID id){db.update("DELETE FROM operation_request_photos WHERE operation_id=?",id.toString());}
+ public void confirmOperation(UUID id,String handle){
+  db.update("DELETE FROM card_photos WHERE card_handle=?",handle);
+  db.update("INSERT INTO card_photos(card_handle,content) SELECT ?,content FROM operation_request_photos WHERE operation_id=?",handle,id.toString());
+ }
+ public byte[] card(String handle,String issuanceId,String operationId){
+  return db.queryForObject("SELECT COALESCE((SELECT content FROM card_photos WHERE card_handle=?),(SELECT content FROM operation_request_photos WHERE operation_id=?),(SELECT content FROM issuance_request_photos WHERE issuance_id=?))",byte[].class,handle,operationId,issuanceId);
+ }
 }

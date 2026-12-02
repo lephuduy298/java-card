@@ -33,4 +33,9 @@ public class IssuanceController {
     @GetMapping("/cards/{id}") public IssuanceService.Card detail(@PathVariable UUID id,Authentication auth) {
         return service.detail(id,auth.getName(),has(auth,"ADMIN")||has(auth,"AUDITOR"),has(auth,"AUDITOR")&&!has(auth,"ADMIN"));
     }
+    @GetMapping("/cards/{id}/photo") public org.springframework.http.ResponseEntity<byte[]> photo(@PathVariable UUID id,Authentication auth) {
+        byte[] bytes=service.photo(id,auth.getName(),has(auth,"ADMIN"),has(auth,"AUDITOR")&&!has(auth,"ADMIN"));
+        var response=org.springframework.http.ResponseEntity.status(bytes==null?204:200).header("Cache-Control","no-store");
+        return bytes==null?response.build():response.contentType(org.springframework.http.MediaType.IMAGE_JPEG).body(bytes);
+    }
 }

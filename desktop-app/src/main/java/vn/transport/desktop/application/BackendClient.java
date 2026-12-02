@@ -15,7 +15,7 @@ public final class BackendClient {
         public Failure(int status,String message) {super(message);this.status=status;}
         public int status() {return status;}
     }
-    private final ObjectMapper json=new ObjectMapper().registerModule(new JavaTimeModule());
+    private final ObjectMapper json=new ObjectMapper().registerModule(new JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final HttpClient http=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ORIGINAL_SERVER)).connectTimeout(Duration.ofSeconds(5)).build();
     private final URI base;
     private final String terminalId,key;
@@ -62,6 +62,22 @@ public final class BackendClient {
     public CardOperation operation(UUID id) throws Exception { return json.treeToValue(send("GET","/api/v1/terminal/card-operations/"+id,null,true),CardOperation.class); }
     public CardOperation claimOperation(UUID id) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/claim",Map.of(),true),CardOperation.class); }
     public CardOperation confirmOperation(UUID id,Map<String,Object> observed) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/confirm",observed,true),CardOperation.class); }
+    public TopUpIntent reserveTopUp(vn.transport.desktop.persistence.IssuanceJournal.TopUp r) throws Exception {
+        return json.treeToValue(send("POST","/api/v1/terminal/top-ups",Map.of("id",r.id(),"cardHandle",r.cardHandle(),"expectedCounter",r.expectedCounter(),"balanceBefore",r.balanceBefore(),"amount",r.amount()),true),TopUpIntent.class);
+    }
+    public TopUpIntent topUp(UUID id) throws Exception {return json.treeToValue(send("GET","/api/v1/terminal/top-ups/"+id,null,true),TopUpIntent.class);}
+    public TopUpIntent confirmTopUp(String handle,vn.transport.desktop.model.TopUpReceipt r) throws Exception {
+        return json.treeToValue(send("POST","/api/v1/terminal/top-ups/"+r.id()+"/confirm",Map.of("id",r.id(),"cardHandle",handle,"counter",r.counter(),"amount",r.amount(),"balanceBefore",r.balanceBefore(),"balanceAfter",r.balanceAfter(),"result",r.result()),true),TopUpIntent.class);
+    }
+    public void uncertainTopUp(UUID id){try{send("POST","/api/v1/terminal/top-ups/"+id+"/uncertain",Map.of(),true);}catch(Exception ignored){}}
+    public JsonNode terminalContext()throws Exception{return send("GET","/api/v1/terminal/context",null,true);}
+    public JsonNode reconciliationRequests()throws Exception{return send("GET","/api/v1/terminal/reconciliation-requests",null,true);}
+    public TravelIntent reserveTravel(TravelRequest request)throws Exception{return json.treeToValue(send("POST","/api/v1/terminal/travel-intents",request,true),TravelIntent.class);}
+    public TravelIntent travel(UUID id)throws Exception{return json.treeToValue(send("GET","/api/v1/terminal/travel-intents/"+id,null,true),TravelIntent.class);}
+    public TravelIntent confirmTravel(String handle,vn.transport.desktop.model.TravelReceipt receipt)throws Exception {
+        com.fasterxml.jackson.databind.node.ObjectNode body=json.valueToTree(receipt);body.put("cardHandle",handle);return json.treeToValue(send("POST","/api/v1/terminal/travel-intents/"+receipt.id()+"/confirm",body,true),TravelIntent.class);
+    }
+    public void uncertainTravel(UUID id){try{send("POST","/api/v1/terminal/travel-intents/"+id+"/uncertain",Map.of(),true);}catch(Exception ignored){}}
     private JsonNode send(String method,String path,Object body,boolean terminal) throws Exception {
         HttpRequest.Builder builder=HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(10)).header("Accept","application/json");
         if(terminal) {builder.header("X-Terminal-Id",terminalId).header("X-Terminal-Key",key);if(!bridgeGrant.isEmpty())builder.header("X-Bridge-Grant",bridgeGrant);}

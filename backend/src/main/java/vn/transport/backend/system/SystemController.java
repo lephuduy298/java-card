@@ -13,10 +13,10 @@ public class SystemController {
     @GetMapping("/health") public Map<String,String> health() { return Map.of("status","UP"); }
     @GetMapping("/system/status") public Map<String,Object> status() {
         jdbc.queryForObject("SELECT 1", Integer.class);
-        return Map.of("stage","W1_ISSUANCE", "database","CONNECTED", "serverTime",Instant.now(),
+        return Map.of("stage","W2_TRAVEL", "database","CONNECTED", "serverTime",Instant.now(),
             "schemaVersion",jdbc.queryForObject("SELECT version FROM flyway_schema_history WHERE success=1 ORDER BY installed_rank DESC LIMIT 1",String.class),
             "modules",List.of(new Module("identity","Đăng nhập và phân quyền","READY"),
-                new Module("registry","Phát hành và danh sách thẻ","READY"), new Module("profiles","Hồ sơ, ảnh và đổi PIN tại quầy","READY"), new Module("transactions","Giao dịch và đối chiếu","PLANNED"),
+                new Module("registry","Phát hành và danh sách thẻ","READY"), new Module("profiles","Hồ sơ, ảnh và đổi PIN tại quầy","READY"), new Module("transactions","Giao dịch, báo cáo và đối chiếu","READY"), new Module("travel","Vé lượt và vé tháng","READY"), new Module("administration","Tài khoản, thiết bị và audit","READY"),
                 new Module("sync","Đồng bộ phát hành JavaFX","READY")));
     }
     @GetMapping("/admin/users") public Map<String,Object> list(@RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {

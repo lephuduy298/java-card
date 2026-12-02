@@ -10,3 +10,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Applet harness checks failed' }
 
 & java -cp $output MaintenanceChecks
 if ($LASTEXITCODE -ne 0) { throw 'Maintenance applet checks failed' }
+
+& java -cp $output WalletChecks
+if ($LASTEXITCODE -ne 0) { throw 'Wallet applet checks failed' }
+
+& java -cp $output TravelChecks
+if ($LASTEXITCODE -ne 0) { throw 'Travel applet checks failed' }

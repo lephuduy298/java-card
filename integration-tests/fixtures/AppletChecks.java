@@ -29,7 +29,7 @@ public final class AppletChecks {
     static void wrong(int left) { send("8020000006303030303030",0x63C0|left); }
     public static void main(String[] args) {
         blank();
-        if(!Arrays.equals(send("8010000000",0x9000),new byte[]{2,0,5,3})) throw new AssertionError("Uninitialized status");
+        if(!Arrays.equals(send("8010000000",0x9000),new byte[]{2,0,5,15})) throw new AssertionError("Uninitialized status");
         send("8030000000",0x6985); send("8020000006313233343536",0x6985); send("8012000000",0x6985);
         send("8040000001FF",0x6700);
         send(initialize("Nguyễn Văn An"),0x9000,1);

@@ -27,7 +27,7 @@ public class MaintenanceService {
   if(!"CONFIRMED".equals(rows.getFirst().get("status"))) throw fail(409,"Thẻ chưa được xác nhận phát hành.");
  }
  public Snapshot snapshot(String handle) {
-  var rows=db.query("SELECT * FROM card_profiles WHERE card_handle=?",(r,n)->new Snapshot(handle,r.getInt("revision"),r.getString("full_name"),r.getDate("birth_date").toLocalDate(),r.getInt("priority_code"),r.getInt("photo_length"),r.getTimestamp("observed_at").toInstant()),handle);
+  var rows=db.query("SELECT * FROM card_profiles WHERE card_handle=? FOR UPDATE",(r,n)->new Snapshot(handle,r.getInt("revision"),r.getString("full_name"),r.getDate("birth_date").toLocalDate(),r.getInt("priority_code"),r.getInt("photo_length"),r.getTimestamp("observed_at").toInstant()),handle);
   if(rows.isEmpty()) throw fail(409,"Chưa có snapshot thẻ đã xác nhận.");return rows.getFirst();
  }
  private Operation byId(UUID id,boolean lock) {
@@ -49,14 +49,16 @@ public class MaintenanceService {
   if(r.kind().equals("PHOTO")) {length=r.photoLength()==null?0:r.photoLength();digest=r.photoDigest();if(length<1||length>2048||digest==null||!digest.matches("[a-f0-9]{64}"))throw fail(400,"Ảnh tối đa 2048 byte, cần SHA-256.");}
   else if((r.photoLength()!=null&&r.photoLength()!=0)||r.photoDigest()!=null)throw fail(400,"Phiếu không nhận thông tin ảnh.");
   scope(r.cardHandle(),actor,admin);lockCard(r.cardHandle());
-  var old=db.query("SELECT * FROM card_operations WHERE id=?",this::map,r.id().toString());
+  var old=db.query("SELECT * FROM card_operations WHERE id=? FOR UPDATE",this::map,r.id().toString());
   if(!old.isEmpty()) {
    Operation o=old.getFirst();
    if(!o.createdBy().equals(actor)||(!browser||terminal!=null)&&!Objects.equals(o.terminalId(),terminal))throw fail(403,"Phiếu thuộc nhân viên/thiết bị khác.");
    if(!o.cardHandle().equals(r.cardHandle())||!o.kind().equals(r.kind())||o.expectedRevision()!=r.expectedRevision()||!Objects.equals(o.fullName(),name)||!Objects.equals(o.birthDate(),birth)||!Objects.equals(o.priorityCode(),priority)||o.photoLength()!=length||!Objects.equals(o.photoDigest(),digest))throw fail(409,"Mã thao tác đã gắn với nội dung khác.");return o;
   }
+  vn.transport.backend.travel.TravelService.activeAndNoTravel(db,r.cardHandle());
   if(snapshot(r.cardHandle()).revision()!=r.expectedRevision())throw fail(409,"Phiên bản đã thay đổi; làm mới và đối chiếu.");
-  if(db.queryForObject("SELECT COUNT(*) FROM card_operations WHERE card_handle=? AND status<>'CONFIRMED'",Long.class,r.cardHandle())!=0)throw fail(409,"Thẻ đang có phiếu chờ. Cần hoàn tất phiếu trước.");
+  if(db.queryForObject("SELECT COUNT(*) FROM card_operations WHERE card_handle=? AND status<>'CONFIRMED' FOR UPDATE",Long.class,r.cardHandle())!=0)throw fail(409,"Thẻ đang có phiếu chờ. Cần hoàn tất phiếu trước.");
+  if(!db.queryForList("SELECT id FROM top_up_intents WHERE card_handle=? AND status IN ('PENDING','UNKNOWN') FOR UPDATE",String.class,r.cardHandle()).isEmpty())throw fail(409,"Thẻ đang có giao dịch tiền chưa đối chiếu.");
   db.update("INSERT INTO card_operations(id,card_handle,kind,expected_revision,full_name,birth_date,priority_code,photo_length,photo_digest,created_by,terminal_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",r.id().toString(),r.cardHandle(),r.kind(),r.expectedRevision(),name,birth,priority,length,digest,actor,terminal);
   db.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'CARD_OPERATION_RESERVED','SUCCESS')",actor);return byId(r.id(),false);
  }
@@ -95,6 +97,7 @@ public class MaintenanceService {
    db.update("UPDATE card_profiles SET revision=?,full_name=?,birth_date=?,priority_code=?,photo_length=?,observed_at=CURRENT_TIMESTAMP(6) WHERE card_handle=?",v.revision(),name,birth,priority,length,o.cardHandle());
    db.update("UPDATE card_operations SET status='CONFIRMED',confirmed_at=CURRENT_TIMESTAMP(6) WHERE id=?",id.toString());
    db.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'CARD_OPERATION_CONFIRMED','SUCCESS')",actor);
+   if(o.kind().equals("PHOTO"))photos.confirmOperation(id,o.cardHandle());
   }
   photos.deleteOperation(id);return owned(id,actor,terminal);
  }

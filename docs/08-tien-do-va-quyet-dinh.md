@@ -1,5 +1,9 @@
 # Tiến độ triển khai và quyết định kỹ thuật
 
+> Cập nhật mốc4–6 ngày02/12/2026: đã triển khai vé lượt/vé tháng và W2, schemaV8/capability15. Checklist thống nhất ở [tài liệu27](27-ve-luot-ve-thang-va-w2.md); kết quả tự động không thay nghiệm thu JCIDE. Các dòng tiến độ cũ dưới đây là lịch sử.
+
+> Cập nhật02/12/2026: đã triển khai mốc2–3 nền giao dịch/nạp tiền, V6 và lịch sử ví trên web. Phần tự động mốc1 đã kiểm chứng trên MySQL thử; JCIDE vẫn chờ nghiệm thu. Bước tiếp theo là checklist [tài liệu26](26-nap-tien-va-doi-chieu.md), rồi vé lượt/vé tháng/W2. Danh sách công việc cũ dưới đây giữ làm lịch sử.
+
 Thời gian dưới đây là ước lượng ngày làm việc tập trung, không phải cam kết lịch. Lộ trình thẻ/desktop ban đầu 37–51 ngày; phạm vi website/backend/DB mới thêm 11–16 ngày, tổng cũ 48–67 ngày. Ngày 01/12/2026 bổ sung mốc nhiều thẻ mô phỏng/lưu trạng thái, dự kiến tăng 6–11 ngày, tổng phạm vi 54–78 ngày; đây không phải số ngày còn lại. Mốc W0..W3 gắn G2..G4, chi phí thêm chỉ cộng một lần; ước lượng lại sau phép thử M1 và theo số giờ thực tế.
 
 ## Phân bổ công việc

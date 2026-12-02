@@ -11,10 +11,16 @@ import { AuthService, errorMessage } from './auth';
         <nav aria-label="Điều hướng chính">
           <a routerLink="/overview" routerLinkActive="active"><span class="nav-icon">◫</span>Tổng quan</a>
           <a routerLink="/cards" routerLinkActive="active"><span class="nav-icon">▤</span>Danh sách thẻ</a>
+          <a routerLink="/catalog" routerLinkActive="active">Danh mục vé và tuyến</a>
+          <a routerLink="/transactions" routerLinkActive="active">Giao dịch</a>
+          <a routerLink="/reports" routerLinkActive="active">Báo cáo</a>
+          <a routerLink="/reconciliation" routerLinkActive="active">Đối chiếu</a>
+          <a routerLink="/audit-logs" routerLinkActive="active">Nhật ký kiểm toán</a>
+          @if(auth.hasRole('ADMIN')) {<a routerLink="/devices" routerLinkActive="active">Thiết bị</a>}
           @if(auth.hasRole('ADMIN')) { <a routerLink="/users" routerLinkActive="active"><span class="nav-icon">◎</span>Tài khoản</a> }
           <a routerLink="/roadmap" routerLinkActive="active"><span class="nav-icon">≡</span>Lộ trình triển khai</a>
         </nav>
-        <div class="sidebar-planned"><span class="nav-caption">NGHIỆP VỤ SẮP TRIỂN KHAI</span><p>Ví và vé <span>G2</span></p><p>Giao dịch <span>W1</span></p><p>Đối chiếu tài chính <span>W2</span></p></div>
+
         <div class="sidebar-bottom"><span class="environment-tag">Môi trường cục bộ</span><p>Thẻ quyết định số dư và vé.<br>Website theo dõi dữ liệu đã đồng bộ.</p></div>
       </aside>
       <div class="workspace">
@@ -23,7 +29,7 @@ import { AuthService, errorMessage } from './auth';
             <button class="button-quiet" (click)="logout()" [disabled]="busy()">Đăng xuất</button></div>
         </header>
         <main class="page-content">@if(error()) { <p role="alert" class="error-message">{{error()}}</p> }<router-outlet /></main>
-        <footer class="workspace-footer">Transit Admin <span>Phát hành W1 · Chưa tích hợp ví/vé</span></footer>
+        <footer class="workspace-footer">Transit Admin <span>W2 · Ví, vé và quản trị</span></footer>
       </div>
     </div>`
 })

@@ -137,7 +137,7 @@ public class IssuanceService {
         String where=" WHERE 1=1"; List<Object> args=new ArrayList<>();
         if(!all) { where+=" AND created_by=?"; args.add(actor); }
         if(!status.isEmpty()) { where+=" AND status=?"; args.add(status); }
-        if(!q.isBlank()) { where+=" AND (LOCATE(?,card_code)>0"+(masked?"":" OR LOCATE(?,full_name)>0")+")"; args.add(q); if(!masked) args.add(q); }
+        if(!q.isBlank()) { where+=" AND (LOCATE(CONVERT(? USING utf8mb4),CONVERT(card_code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci)>0"+(masked?"":" OR LOCATE(CONVERT(? USING utf8mb4),CONVERT(full_name USING utf8mb4) COLLATE utf8mb4_0900_ai_ci)>0")+")"; args.add(q); if(!masked) args.add(q); }
         long total=jdbc.queryForObject("SELECT COUNT(*) FROM card_issuances"+where,Long.class,args.toArray());
         args.add(size); args.add(page*size);
         var items=jdbc.query("SELECT * FROM card_issuances"+where+" ORDER BY created_at DESC,id LIMIT ? OFFSET ?",this::map,args.toArray()).stream().map(c->masked?mask(c):c).toList();
@@ -148,6 +148,11 @@ public class IssuanceService {
         if(rows.isEmpty()) throw new IssuanceFailure(404,"CARD_NOT_FOUND","Không tìm thấy thẻ.");
         Card c=rows.getFirst(); if(!all&&!actor.equals(c.createdBy())) throw new IssuanceFailure(403,"CARD_SCOPE_DENIED","Không thuộc phạm vi được xem.");
         return masked?mask(c):c;
+    }
+    public byte[] photo(UUID id,String actor,boolean admin,boolean masked) {
+        Card c=detail(id,actor,admin,masked);
+        if(masked)throw new IssuanceFailure(403,"ACCESS_DENIED","Ảnh chủ thẻ đã ẩn theo quyền.");
+        return photos.card(c.cardHandle(),c.id(),c.photoOperationId());
     }
     private Card mask(Card c) { return new Card(c.id(),c.clientRequestId(),c.terminalId(),c.createdBy(),c.cardHandle(),c.cardCode(),"Đã ẩn",null,-1,null,c.status(),c.evidenceLevel(),c.createdAt(),c.confirmedAt(),c.requestSource(),null,c.photoOperationId()); }
 }

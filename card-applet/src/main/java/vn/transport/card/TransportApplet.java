@@ -13,8 +13,17 @@ public final class TransportApplet extends Applet {
     private final byte[] uploadId;
     private short profileLength;
     private boolean initialized;
+    private final byte[] walletBalance,walletReceipt,walletStaging,moneyLimits;
+    private short walletCounter;
+    private byte lastFinancialKind;
+    private final byte[] passState,travelReceipt,travelStaging;
     private TransportApplet() {
         pin=new OwnerPIN((byte)5,(byte)6);
+        passState=new byte[9]; travelReceipt=new byte[49];
+        travelStaging=JCSystem.makeTransientByteArray((short)49,JCSystem.CLEAR_ON_DESELECT);
+        walletBalance=new byte[4]; walletReceipt=new byte[31];
+        walletStaging=JCSystem.makeTransientByteArray((short)31,JCSystem.CLEAR_ON_DESELECT);
+        moneyLimits=new byte[]{0,0x4C,0x4B,0x40,0,(byte)0x98,(byte)0x96,(byte)0x80};
         incoming=JCSystem.makeTransientByteArray((short)255,JCSystem.CLEAR_ON_DESELECT);
         profile0=new byte[180];profile1=new byte[180];profile=profile0;
         photo0=new byte[2048];photo1=new byte[2048];
@@ -27,7 +36,7 @@ public final class TransportApplet extends Applet {
     public void deselect() { pin.reset(); upload[0]=0; }
     public void process(APDU apdu) {
         try { dispatch(apdu); }
-        catch(ISOException e) { if(apdu.getBuffer()[1]>=0x50&&apdu.getBuffer()[1]<=0x56) { pin.reset(); upload[0]=0; } throw e; }
+        catch(ISOException e) { if((apdu.getBuffer()[1]>=0x50&&apdu.getBuffer()[1]<=0x56)||apdu.getBuffer()[1]==0x61||apdu.getBuffer()[1]==0x64||apdu.getBuffer()[1]==0x65) { pin.reset(); upload[0]=0; } throw e; }
         catch(RuntimeException e) { pin.reset(); ISOException.throwIt((short)0x6F00); }
         finally { Util.arrayFillNonAtomic(incoming,(short)0,(short)incoming.length,(byte)0); }
     }
@@ -36,7 +45,7 @@ public final class TransportApplet extends Applet {
         byte[] b=apdu.getBuffer();
         if(b[0]!=(byte)0x80) ISOException.throwIt(ISO7816.SW_CLA_NOT_SUPPORTED);
         byte ins=b[1];
-        if(ins!=0x10&&ins!=0x11&&ins!=0x12&&ins!=0x20&&ins!=0x30&&ins!=0x40&&ins!=0x13&&ins!=0x14&&(ins<0x50||ins>0x56)) ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
+        if((ins<0x60||ins>0x66)&&ins!=0x10&&ins!=0x11&&ins!=0x12&&ins!=0x20&&ins!=0x30&&ins!=0x40&&ins!=0x13&&ins!=0x14&&(ins<0x50||ins>0x56)) ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
         if(ins==0x20) { pin.reset(); upload[0]=0; }
         if(b[2]!=0||b[3]!=0) ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
         short length=(short)(b[4]&0xFF),got=apdu.setIncomingAndReceive(),total=0;
@@ -47,6 +56,8 @@ public final class TransportApplet extends Applet {
             got=apdu.receiveBytes((short)5);
         }
         if(total!=length) ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
+        if(ins>=0x63&&ins<=0x66) { travel(apdu,ins,length); return; }
+        if(ins>=0x60&&ins<=0x62) { wallet(apdu,ins,length); return; }
         if(ins==0x40) { initialize(length); return; }
         if(ins>=0x50&&ins<=0x56) { maintenance(apdu,ins,length); return; }
         if(ins==0x20) { if(!initialized) ISOException.throwIt((short)0x6985); verify(length); return; }
@@ -54,7 +65,7 @@ public final class TransportApplet extends Applet {
         if(ins==0x11) { pin.reset(); upload[0]=0; return; }
         if(ins==0x10) {
             b[0]=2; b[1]=!initialized?(byte)0:pin.getTriesRemaining()==0?(byte)2:(byte)1;
-            b[2]=pin.getTriesRemaining(); b[3]=3;
+            b[2]=pin.getTriesRemaining(); b[3]=15;
             apdu.setOutgoingAndSend((short)0,(short)4); return;
         }
         if(!initialized) ISOException.throwIt((short)0x6985);
@@ -66,6 +77,190 @@ public final class TransportApplet extends Applet {
         }
         if(!pin.isValidated()) ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
         Util.arrayCopyNonAtomic(profile,(short)0,b,(short)0,profileLength); apdu.setOutgoingAndSend((short)0,profileLength);
+    }
+    private void wallet(APDU apdu,byte ins,short length) {
+        try {
+            if(!initialized) ISOException.throwIt((short)0x6985);
+            authorized();
+            if(ins==0x61) { topUp(apdu,length); return; }
+            if(length!=0) ISOException.throwIt((short)0x6700);
+            byte[] b=apdu.getBuffer();
+            if(ins==0x60) {
+                putShort(b,(short)0,walletCounter);
+                Util.arrayCopyNonAtomic(walletBalance,(short)0,b,(short)2,(short)4);
+                apdu.setOutgoingAndSend((short)0,(short)6);
+            } else {
+                if(lastFinancialKind!=1) ISOException.throwIt((short)0x6A88);
+                sendWalletReceipt(apdu);
+            }
+        } finally { if(ins==0x61) { pin.reset(); upload[0]=0; } }
+    }
+    private boolean equalBytes(byte[] a,short from,byte[] b,short to,short count) {
+        for(short i=0;i<count;i++) if(a[(short)(from+i)]!=b[(short)(to+i)]) return false;
+        return true;
+    }
+    private boolean above(byte[] a,short from,byte[] b,short to) {
+        for(short i=0;i<4;i++) {
+            short left=(short)(a[(short)(from+i)]&255),right=(short)(b[(short)(to+i)]&255);
+            if(left!=right) return left>right;
+        }
+        return false;
+    }
+    private void sendWalletReceipt(APDU apdu) {
+        Util.arrayCopyNonAtomic(walletReceipt,(short)0,apdu.getBuffer(),(short)0,(short)31);
+        apdu.setOutgoingAndSend((short)0,(short)31);
+    }
+    private void topUp(APDU apdu,short length) {
+        if(length!=22) ISOException.throwIt((short)0x6700);
+        if(sameFinancialId()) {
+            if(lastFinancialKind!=1) ISOException.throwIt((short)0x6985);
+            if(number((short)16)!=(short)(walletCounter-1)||!equalBytes(incoming,(short)18,walletReceipt,(short)18,(short)4)) ISOException.throwIt((short)0x6985);
+            sendWalletReceipt(apdu); return;
+        }
+        boolean idNonzero=false,amountNonzero=false;
+        for(short i=0;i<16;i++) if(incoming[i]!=0) idNonzero=true;
+        for(short i=18;i<22;i++) if(incoming[i]!=0) amountNonzero=true;
+        if(!idNonzero||!amountNonzero||above(incoming,(short)18,moneyLimits,(short)0)) ISOException.throwIt((short)0x6A80);
+        if(walletCounter==32767||number((short)16)!=walletCounter) ISOException.throwIt((short)0x6985);
+        Util.arrayCopyNonAtomic(incoming,(short)0,walletStaging,(short)0,(short)22);
+        putShort(walletStaging,(short)16,(short)(walletCounter+1));
+        Util.arrayCopyNonAtomic(walletBalance,(short)0,walletStaging,(short)22,(short)4);
+        short carry=0;
+        for(short i=3;i>=0;i--) {
+            short sum=(short)((walletBalance[i]&255)+(incoming[(short)(18+i)]&255)+carry);
+            walletStaging[(short)(26+i)]=(byte)sum; carry=(short)(sum>>8);
+        }
+        walletStaging[30]=above(walletStaging,(short)26,moneyLimits,(short)4)?(byte)2:(byte)1;
+        if(walletStaging[30]==2) Util.arrayCopyNonAtomic(walletBalance,(short)0,walletStaging,(short)26,(short)4);
+        JCSystem.beginTransaction();
+        try {
+            Util.arrayCopy(walletStaging,(short)0,walletReceipt,(short)0,(short)31);
+            Util.arrayCopy(walletStaging,(short)26,walletBalance,(short)0,(short)4);
+            walletCounter++; lastFinancialKind=1; JCSystem.commitTransaction();
+        } catch(RuntimeException e) { if(JCSystem.getTransactionDepth()!=0) JCSystem.abortTransaction(); throw e; }
+        sendWalletReceipt(apdu);
+    }
+    private boolean sameFinancialId() {
+        return lastFinancialKind!=0&&equalBytes(incoming,(short)0,lastFinancialKind==1?walletReceipt:travelReceipt,(short)0,(short)16);
+    }
+    private void sendTravelReceipt(APDU apdu) {
+        Util.arrayCopyNonAtomic(travelReceipt,(short)0,apdu.getBuffer(),(short)0,(short)49);
+        apdu.setOutgoingAndSend((short)0,(short)49);
+    }
+    private void travel(APDU apdu,byte ins,short length) {
+        try {
+            if(!initialized) ISOException.throwIt((short)0x6985);
+            authorized();
+            if(ins==0x64||ins==0x65) { travelWrite(apdu,ins,length); return; }
+            if(length!=0) ISOException.throwIt((short)0x6700);
+            if(ins==0x63) {
+                Util.arrayCopyNonAtomic(passState,(short)0,apdu.getBuffer(),(short)0,(short)9);
+                apdu.setOutgoingAndSend((short)0,(short)9);
+            } else {
+                if(lastFinancialKind!=2&&lastFinancialKind!=3) ISOException.throwIt((short)0x6A88);
+                sendTravelReceipt(apdu);
+            }
+        } finally { if(ins==0x64||ins==0x65) { pin.reset(); upload[0]=0; } }
+    }
+    private short monthDays(short year,short month) {
+        if(month==2) return (short)(year%4==0?29:28);
+        return (short)((month==4||month==6||month==9||month==11)?30:31);
+    }
+    private void travelDate(short at) {
+        short year=number(at),month=(short)(incoming[(short)(at+2)]&255),day=(short)(incoming[(short)(at+3)]&255);
+        if(year<2000||year>2099||month<1||month>12||day<1||day>monthDays(year,month)) ISOException.throwIt((short)0x6A80);
+    }
+    private void extendEnd(short days) {
+        short year=(short)(((short)(travelStaging[45]&255)<<8)|(short)(travelStaging[46]&255));
+        short month=(short)(travelStaging[47]&255),day=(short)(travelStaging[48]&255);
+        for(short i=0;i<days;i++) {
+            day++;
+            if(day>monthDays(year,month)) { day=1; month++; }
+            if(month>12) { month=1; year++; }
+        }
+        if(year>2099) ISOException.throwIt((short)0x6A80);
+        putShort(travelStaging,(short)45,year); travelStaging[47]=(byte)month; travelStaging[48]=(byte)day;
+    }
+    private byte passReason() {
+        if(passState[0]==0) return 2;
+        if(passState[0]!=3&&passState[0]!=incoming[18]) return 4;
+        if(above(passState,(short)1,incoming,(short)20)) return 5;
+        if(above(incoming,(short)20,passState,(short)5)) return 3;
+        return 0;
+    }
+    private byte priority() {
+        short at=0;
+        while(at<profileLength) {
+            short size=(short)(profile[(short)(at+2)]&255);
+            if(profile[at]==4) return profile[(short)(at+3)];
+            at=(short)(at+3+size);
+        }
+        ISOException.throwIt((short)0x6985); return 0;
+    }
+    private void fare() {
+        short amount=(short)(incoming[18]==1?8000:15000);
+        byte category=priority();
+        if(category==3) amount=0;
+        else if(category==1||category==2) amount=(short)(amount/2);
+        putShort(travelStaging,(short)28,amount);
+        if(above(travelStaging,(short)26,walletBalance,(short)0)) { travelStaging[38]=2; travelStaging[39]=1; return; }
+        short borrow=0;
+        for(short i=3;i>=0;i--) {
+            short difference=(short)((walletBalance[i]&255)-(travelStaging[(short)(26+i)]&255)-borrow);
+            travelStaging[(short)(34+i)]=(byte)difference; borrow=(short)(difference<0?1:0);
+        }
+    }
+    private void travelWrite(APDU apdu,byte ins,short length) {
+        boolean renewal=ins==0x65;
+        if(length!=(renewal?23:25)) ISOException.throwIt((short)0x6700);
+        byte kind=(byte)(renewal?3:2);
+        if(sameFinancialId()) {
+            boolean matches=lastFinancialKind==kind&&number((short)16)==(short)(walletCounter-1)&&incoming[18]==travelReceipt[19];
+            if(renewal) matches=matches&&equalBytes(incoming,(short)19,travelReceipt,(short)21,(short)4);
+            else matches=matches&&incoming[19]==travelReceipt[20]&&incoming[24]==travelReceipt[25]&&equalBytes(incoming,(short)20,travelReceipt,(short)21,(short)4);
+            if(!matches) ISOException.throwIt((short)0x6985);
+            sendTravelReceipt(apdu); return;
+        }
+        boolean nonzero=false;
+        for(short i=0;i<16;i++) if(incoming[i]!=0) nonzero=true;
+        if(!nonzero||incoming[18]<1||incoming[18]>(renewal?3:2)) ISOException.throwIt((short)0x6A80);
+        if(!renewal&&(incoming[19]<1||incoming[19]>3||incoming[24]<0||incoming[24]>1)) ISOException.throwIt((short)0x6A80);
+        travelDate((short)(renewal?19:20));
+        if(walletCounter==32767||number((short)16)!=walletCounter) ISOException.throwIt((short)0x6985);
+        Util.arrayFillNonAtomic(travelStaging,(short)0,(short)49,(byte)0);
+        Util.arrayCopyNonAtomic(incoming,(short)0,travelStaging,(short)0,(short)16);
+        putShort(travelStaging,(short)16,(short)(walletCounter+1)); travelStaging[18]=kind; travelStaging[19]=incoming[18];
+        travelStaging[20]=renewal?(byte)0:incoming[19]; travelStaging[25]=renewal?(byte)0:incoming[24];
+        Util.arrayCopyNonAtomic(incoming,(short)(renewal?19:20),travelStaging,(short)21,(short)4);
+        Util.arrayCopyNonAtomic(walletBalance,(short)0,travelStaging,(short)30,(short)4);
+        Util.arrayCopyNonAtomic(walletBalance,(short)0,travelStaging,(short)34,(short)4);
+        Util.arrayCopyNonAtomic(passState,(short)0,travelStaging,(short)40,(short)9); travelStaging[38]=1;
+        if(renewal) {
+            boolean active=passState[0]!=0&&!above(incoming,(short)19,passState,(short)5);
+            if(active&&passState[0]!=incoming[18]) { travelStaging[38]=2; travelStaging[39]=6; }
+            else {
+                if(!active) {
+                    travelStaging[40]=incoming[18];
+                    Util.arrayCopyNonAtomic(incoming,(short)19,travelStaging,(short)41,(short)4);
+                    Util.arrayCopyNonAtomic(incoming,(short)19,travelStaging,(short)45,(short)4);
+                }
+                extendEnd((short)(active?30:29));
+            }
+        } else {
+            byte reason=passReason();
+            if(reason!=0) {
+                if(incoming[24]==0) { travelStaging[38]=2; travelStaging[39]=reason; }
+                else fare();
+            }
+        }
+        JCSystem.beginTransaction();
+        try {
+            Util.arrayCopy(travelStaging,(short)0,travelReceipt,(short)0,(short)49);
+            Util.arrayCopy(travelStaging,(short)34,walletBalance,(short)0,(short)4);
+            Util.arrayCopy(travelStaging,(short)40,passState,(short)0,(short)9);
+            walletCounter++; lastFinancialKind=kind; JCSystem.commitTransaction();
+        } catch(RuntimeException e) { if(JCSystem.getTransactionDepth()!=0) JCSystem.abortTransaction(); throw e; }
+        sendTravelReceipt(apdu);
     }
     private void verify(short length) {
         if(pin.getTriesRemaining()==0) ISOException.throwIt((short)0x6983);

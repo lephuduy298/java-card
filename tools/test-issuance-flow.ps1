@@ -11,7 +11,7 @@ try {
     New-Item -ItemType Directory -Force $classes | Out-Null
     $classpath=(Join-Path $root 'desktop-app/target/classes')+';'+$classes+';'+$dependencies+';'+$mysql
     $fixtures=@(Get-ChildItem integration-tests/fixtures -Recurse -Filter '*.java' | ForEach-Object FullName)
-    & javac -encoding UTF-8 -cp $classpath -d $classes @fixtures card-applet/src/main/java/vn/transport/card/TransportApplet.java integration-tests/IssuanceEndToEnd.java integration-tests/MaintenanceEndToEnd.java integration-tests/WebWorkEndToEnd.java
+    & javac -encoding UTF-8 -cp $classpath -d $classes @fixtures card-applet/src/main/java/vn/transport/card/TransportApplet.java integration-tests/IssuanceEndToEnd.java integration-tests/MaintenanceEndToEnd.java integration-tests/WebWorkEndToEnd.java integration-tests/TopUpEndToEnd.java integration-tests/TravelEndToEnd.java
     if($LASTEXITCODE -ne 0){throw 'Source integration harness compilation failed.'}
     $previousPassword=$env:DB_PASSWORD
     try {
@@ -22,11 +22,15 @@ try {
         if($LASTEXITCODE -ne 0){throw 'Maintenance integration harness failed.'}
         & java -cp $classpath WebWorkEndToEnd
         if($LASTEXITCODE -ne 0){throw 'Web work integration harness failed.'}
+        & java -cp $classpath TopUpEndToEnd
+        if($LASTEXITCODE -ne 0){throw 'Top-up integration harness failed.'}
+        & java -cp $classpath TravelEndToEnd
+        if($LASTEXITCODE -ne 0){throw 'Travel integration harness failed.'}
     } finally {$env:DB_PASSWORD=$previousPassword}
     if($Ui){
         $fx=@('base','graphics','controls')|ForEach-Object{(Resolve-Path ".m2/org/openjfx/javafx-$_/21.0.2/javafx-$_-21.0.2-win.jar").Path}
         $fxPath=$fx -join ';'
-        & javac --module-path $fxPath --add-modules javafx.controls -encoding UTF-8 -cp $classpath -d $classes integration-tests/IssuanceUiSmoke.java integration-tests/MaintenanceUiSmoke.java integration-tests/UnifiedDesktopUiSmoke.java
+        & javac --module-path $fxPath --add-modules javafx.controls -encoding UTF-8 -cp $classpath -d $classes integration-tests/IssuanceUiSmoke.java integration-tests/MaintenanceUiSmoke.java integration-tests/UnifiedDesktopUiSmoke.java integration-tests/WalletUiSmoke.java integration-tests/TravelUiSmoke.java
         if($LASTEXITCODE -ne 0){throw 'JavaFX issuance harness compilation failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath IssuanceUiSmoke
         if($LASTEXITCODE -ne 0){throw 'JavaFX issuance harness failed.'}
@@ -34,5 +38,9 @@ try {
         if($LASTEXITCODE -ne 0){throw 'JavaFX maintenance harness failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath UnifiedDesktopUiSmoke
         if($LASTEXITCODE -ne 0){throw 'Unified desktop harness failed.'}
+        & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath WalletUiSmoke
+        if($LASTEXITCODE -ne 0){throw 'Wallet desktop harness failed.'}
+        & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath TravelUiSmoke
+        if($LASTEXITCODE -ne 0){throw 'Travel desktop harness failed.'}
     }
 } finally {Pop-Location}

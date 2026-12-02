@@ -23,7 +23,7 @@ test('guard, login, MySQL status, account list, reload and logout',async({page})
   const cookie=(await page.context().cookies()).find(c=>c.name==='TRANSPORT_SESSION');
   expect(cookie?.httpOnly).toBe(true); expect(cookie?.sameSite).toBe('Lax');
   await expect(page.getByText('Sẵn sàng',{exact:true}).first()).toBeVisible();
-  await expect(page.getByText('MySQL · Schema 4',{exact:true})).toBeVisible();
+  await expect(page.getByText('MySQL · Schema 8',{exact:true})).toBeVisible();
   await page.screenshot({path:'test-results/overview.png',fullPage:true});
   await page.getByRole('link',{name:'Tài khoản',exact:false}).click();
   await expect(page.getByRole('heading',{name:'Tài khoản hệ thống'})).toBeVisible();

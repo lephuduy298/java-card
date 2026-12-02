@@ -1,5 +1,9 @@
 # Giai đoạn 2 hoàn thiện các nghiệp vụ cơ bản
 
+> Cập nhật mốc4–6 ngày02/12/2026: đã triển khai vé lượt/vé tháng và W2, schemaV8/capability15. Checklist thống nhất ở [tài liệu27](27-ve-luot-ve-thang-va-w2.md); kết quả tự động không thay nghiệm thu JCIDE. Các dòng tiến độ cũ dưới đây là lịch sử.
+
+> Cập nhật02/12/2026: nền intent/journal/outbox và nạp tiền đã triển khai, kiểm thử nguồn applet + JavaFX + HTTP/MySQL đạt; web có snapshot/lịch sử ví, schemaV6. Xem [hướng dẫn và giới hạn26](26-nap-tien-va-doi-chieu.md). Các mô tả “tiền/vé chưa làm” bên dưới là lịch sử trước đợt này; hiện còn vé lượt/vé tháng/W2 và nghiệm thu JCIDE.
+
 Cập nhật 01/12/2026: bước phát hành một lần và registry web đã có mã, kiểm thử tự động đạt; người dùng xác nhận phát hành/đọc thẻ thành công. Xem [hướng dẫn](15-phat-hanh-the-va-xem-tren-web.md) và [bằng chứng](16-ket-qua-phat-hanh-the.md). Chưa đủ nghiệm thu lỗi gián đoạn/lưu trạng thái trên JCIDE, mã hồ sơ/ảnh/đổi PIN đã có và kiểm thử tự động đạt, tiền/vé chưa làm. Luồng phát hành mới nhận hồ sơ/ảnh/PIN trên web và ghi qua bridge cục bộ theo [tài liệu23](23-phat-hanh-truc-tiep-tren-web.md); backend không nhận PIN. Luồng quầy ở21 vẫn giữ tương thích. Chạy [hướng dẫn21](21-phieu-tren-web-va-quay-javafx.md), xem [bằng chứng/giới hạn22](22-ket-qua-phieu-web-va-quay.md); cần nghiệm thu trên JCIDE trước ví/vé. [Mốc nhiều thẻ mô phỏng và lưu trạng thái](17-ke-hoach-quan-ly-nhieu-the-mo-phong.md) được dời xuống cuối G2, sau nghiệp vụ/W2 và trước mã hóa G3; hiện mới lập kế hoạch. Các checklist hoàn thành toàn giai đoạn bên dưới vẫn giữ chờ nghiệm thu thực tế.
 
 Mục tiêu là hoàn thành hành trình sử dụng thẻ với dữ liệu thử chưa mã hóa và hệ thống quản trị web nhận dữ liệu từ JavaFX. Mỗi nghiệp vụ kiểm tra bằng APDU trước, sau đó ghép desktop và đồng bộ backend. Phần thẻ/desktop dự kiến 10–14 ngày; công việc web W0..W2 là phần tăng thêm trong [kế hoạch 11](11-website-quan-tri-va-dong-bo.md), không nằm trong ước lượng cũ.

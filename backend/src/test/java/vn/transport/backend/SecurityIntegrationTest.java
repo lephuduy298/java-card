@@ -116,9 +116,10 @@ class SecurityIntegrationTest {
             .content(mapper.writeValueAsString(java.util.Map.of("username","admin","password","ế".repeat(30)))))
             .andExpect(status().isBadRequest());
     }
-    @Test void futureBusinessApisAreNotExposed() throws Exception {
+    @Test void transactionsAreAvailableOnlyWithAnAuthenticatedSession() throws Exception {
         Session s=login("admin");
-        mvc.perform(get("/api/v1/transactions").session(s.session())).andExpect(status().isNotFound()).andExpect(jsonPath("code").value("NOT_FOUND"));
+        mvc.perform(get("/api/v1/transactions")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/transactions").session(s.session())).andExpect(status().isOk()).andExpect(jsonPath("items").isArray());
     }
     private vn.transport.backend.identity.AdminBootstrap bootstrap(boolean enabled, String name, String password) {
         return new vn.transport.backend.identity.AdminBootstrap(jdbc,encoder,enabled,name,password,
@@ -160,7 +161,7 @@ class SecurityIntegrationTest {
     @Test void statusReportsActualSchemaAndNoInventedCardMetrics() throws Exception {
         Session s=login("auditor");
         mvc.perform(get("/api/v1/system/status").session(s.session())).andExpect(status().isOk())
-            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("4"))
+            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("8"))
             .andExpect(jsonPath("modules[1].status").value("READY")).andExpect(jsonPath("balance").doesNotExist());
     }
 }

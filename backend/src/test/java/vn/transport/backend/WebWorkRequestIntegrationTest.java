@@ -36,10 +36,19 @@ class WebWorkRequestIntegrationTest {
   var c=draft(UUID.randomUUID(),image(0x123456));issuance.claim(UUID.fromString(c.id()),actor,terminal);var ack=confirm(c);assertNotNull(ack.photoOperationId());assertEquals(ack.photoOperationId(),confirm(ack).photoOperationId());
   var id=UUID.fromString(ack.photoOperationId());var o=operations.owned(id,actor,terminal);assertEquals(1,o.expectedRevision());assertEquals(0,operations.snapshot(c.cardHandle()).photoLength());
   byte[] bytes=operations.requestPhoto(id,actor,terminal);assertTrue(bytes.length<=2048);assertNotNull(ImageIO.read(new java.io.ByteArrayInputStream(bytes)));
+  assertPhoto(c,bytes);
   operations.confirm(id,new MaintenanceService.Observation(id,c.cardHandle(),"PHOTO",2,bytes.length,null,null,null,o.photoDigest()),actor,terminal);
+  assertPhoto(c,bytes);
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("other").roles("OPERATOR"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("audit").roles("AUDITOR"))).andExpect(status().isForbidden());
   assertThrows(IssuanceFailure.class,()->photos.operation(id));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM issuance_request_photos WHERE issuance_id=?",Integer.class,c.id()));assertEquals(2,operations.snapshot(c.cardHandle()).revision());
   assertTrue(issuance.queue(actor,terminal).stream().noneMatch(x->x.id().equals(c.id())));
   assertEquals("Hồ Sơ Web",db.queryForObject("SELECT full_name FROM card_issuances WHERE id=?",String.class,c.id()));
+ }
+ void assertPhoto(IssuanceService.Card c,byte[] bytes)throws Exception {
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user(actor).roles("OPERATOR")))
+   .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg")).andExpect(content().bytes(bytes))
+   .andExpect(header().string("Cache-Control","no-store"));
  }
  @Test void replacePhotoIsWebPreparedAndConflictsWithPendingProfile()throws Exception {
   var c=draft(UUID.randomUUID(),null);issuance.claim(UUID.fromString(c.id()),actor,terminal);confirm(c);UUID id=UUID.randomUUID();String pic=image(0xabc123);
@@ -48,6 +57,12 @@ class WebWorkRequestIntegrationTest {
   assertThrows(IssuanceFailure.class,()->operations.preparePhoto(new MaintenanceService.PhotoRequest(UUID.randomUUID(),c.cardHandle(),1,pic),actor,false));
   assertThrows(IssuanceFailure.class,()->operations.requestPhoto(id,"other",terminal));assertEquals(o.photoLength(),operations.requestPhoto(id,actor,terminal).length);
   operations.confirm(id,new MaintenanceService.Observation(id,c.cardHandle(),"PHOTO",2,o.photoLength(),null,null,null,o.photoDigest()),actor,terminal);
+  byte[] expected=photos.prepare(pic).content();assertPhoto(c,expected);
+  var next=operations.preparePhoto(new MaintenanceService.PhotoRequest(UUID.randomUUID(),c.cardHandle(),2,image(0xffffff)),actor,false);
+  assertPhoto(c,expected);
+  operations.claim(next.id(),actor,terminal,false);byte[] replacement=operations.requestPhoto(next.id(),actor,terminal);
+  operations.confirm(next.id(),new MaintenanceService.Observation(next.id(),c.cardHandle(),"PHOTO",3,replacement.length,null,null,null,next.photoDigest()),actor,terminal);
+  assertPhoto(c,replacement);
   assertEquals("CONFIRMED",operations.preparePhoto(r,actor,false).status());assertThrows(IssuanceFailure.class,()->photos.operation(id));
  }
  @Test void webCannotReceivePinOrActAsTerminalAndAuditorCannotPrepare()throws Exception {

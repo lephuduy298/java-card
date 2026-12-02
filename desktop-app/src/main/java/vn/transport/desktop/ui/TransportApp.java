@@ -35,13 +35,15 @@ public final class TransportApp extends Application implements BackgroundRunner 
     private volatile boolean closing;
     private IssuancePane issuancePane;
     private MaintenancePane maintenancePane;
+    private WalletPane walletPane;
+    private TravelPane travelPane;
     private CardStatus lastStatus;
 
     @Override public void start(Stage stage) {
         pin.setPromptText("PIN thẻ, 6 chữ số");readers.setId("card-reader");connect.setId("connect-card");status.setId("card-status");
         cardQueue.onChange(owner->Platform.runLater(()->{
             if(closing)return;
-            if("WEB".equals(owner)){pin.clear();clearProfile();if(maintenancePane!=null)maintenancePane.clearSecrets();if(issuancePane!=null)issuancePane.clearSecrets();lastStatus=null;}
+            if("WEB".equals(owner)){pin.clear();clearProfile();if(maintenancePane!=null)maintenancePane.clearSecrets();if(walletPane!=null)walletPane.clearSecrets();if(travelPane!=null)travelPane.clearSecrets();if(issuancePane!=null)issuancePane.clearSecrets();lastStatus=null;}
             if(webConnectionPane!=null)webConnectionPane.activity(owner);controls();
         }));
         message.setWrapText(true); profile.setWrapText(true);
@@ -52,7 +54,7 @@ public final class TransportApp extends Application implements BackgroundRunner 
         root.setPadding(new Insets(20));
         refresh.setOnAction(e -> refreshReaders());
         connect.setOnAction(e -> {
-            String reader = readers.getValue(); clearProfile();if(maintenancePane!=null)maintenancePane.clearSecrets();
+            String reader = readers.getValue(); clearProfile();if(maintenancePane!=null)maintenancePane.clearSecrets();if(walletPane!=null)walletPane.clearSecrets();if(travelPane!=null)travelPane.clearSecrets();
             run(() -> client.connect(reader), this::showStatus);
         });
         verify.setOnAction(e -> {
@@ -66,15 +68,18 @@ public final class TransportApp extends Application implements BackgroundRunner 
         disconnect.setOnAction(e -> { pin.clear(); clearProfile(); run(() -> { client.disconnect(); return "Đã ngắt kết nối."; }, message::setText); });
         readers.setOnAction(e -> controls());
         issuancePane=new IssuancePane(client,this);
-        maintenancePane=new MaintenancePane(client,this);issuancePane.onSession(maintenancePane::session);
+        maintenancePane=new MaintenancePane(client,this);walletPane=new WalletPane(client,this);travelPane=new TravelPane(client,this);
+        issuancePane.onSession((backend,journal)->{maintenancePane.session(backend,journal);walletPane.session(backend,journal);travelPane.session(backend,journal);});
         Tab cardTab=new Tab("Kết nối và đọc thẻ",root),issuanceTab=new Tab("Phát hành thẻ",new ScrollPane(issuancePane));
         cardTab.setClosable(false); issuanceTab.setClosable(false);
         ((ScrollPane)issuanceTab.getContent()).setFitToWidth(true);
         ScrollPane maintenanceScroll=new ScrollPane(maintenancePane);maintenanceScroll.setFitToWidth(true);
         Tab maintenanceTab=new Tab("Hồ sơ, ảnh và PIN",maintenanceScroll);maintenanceTab.setClosable(false);
+        ScrollPane walletScroll=new ScrollPane(walletPane);walletScroll.setFitToWidth(true);Tab walletTab=new Tab("Ví và nạp tiền",walletScroll);walletTab.setClosable(false);
+        ScrollPane travelScroll=new ScrollPane(travelPane);travelScroll.setFitToWidth(true);Tab travelTab=new Tab("Vé lượt và vé tháng",travelScroll);travelTab.setClosable(false);
         webConnectionPane=bridgeCredential==null?new WebConnectionPane(client,cardQueue):new WebConnectionPane(client,cardQueue,bridgePort,bridgeBackend,bridgeCredential,bridgeJournal);
         Tab webTab=new Tab("Kết nối web",webConnectionPane);webTab.setClosable(false);
-        stage.setTitle("Transport Card — Quầy dịch vụ");stage.setScene(new Scene(new TabPane(webTab,cardTab,issuanceTab,maintenanceTab),900,760));
+        stage.setTitle("Transport Card — Quầy/trạm");stage.setScene(new Scene(new TabPane(webTab,cardTab,issuanceTab,maintenanceTab,walletTab,travelTab),900,760));
         stage.setOnCloseRequest(e->{if(busy||cardQueue.isBusy()){e.consume();message.setText("Đang xử lý thẻ. Chờ hoàn tất trước khi đóng ứng dụng.");new Alert(Alert.AlertType.INFORMATION,"Đang xử lý thẻ. Chờ hoàn tất trước khi đóng ứng dụng.",ButtonType.OK).show();}});
         stage.show();webConnectionPane.startService();
         refreshReaders();
@@ -106,7 +111,9 @@ public final class TransportApp extends Application implements BackgroundRunner 
         pin.setDisable(verify.isDisabled());
         if(issuancePane!=null) issuancePane.setBusy(locked);
         if(maintenancePane!=null) maintenancePane.setBusy(locked);
-        if(client.state()==ConnectionState.DISCONNECTED) { if(maintenancePane!=null)maintenancePane.clearSecrets();status.setText("DISCONNECTED"); lastStatus=null; }
+        if(walletPane!=null) walletPane.setBusy(locked);
+        if(travelPane!=null) travelPane.setBusy(locked);
+        if(client.state()==ConnectionState.DISCONNECTED) { if(maintenancePane!=null)maintenancePane.clearSecrets();if(walletPane!=null)walletPane.clearSecrets();if(travelPane!=null)travelPane.clearSecrets();status.setText("DISCONNECTED"); lastStatus=null; }
     }
     @Override public <T> void run(Callable<T> action, java.util.function.Consumer<T> done) { run(action, done, true); }
     private <T> void run(Callable<T> action, java.util.function.Consumer<T> done, boolean foreground) {
@@ -125,6 +132,8 @@ public final class TransportApp extends Application implements BackgroundRunner 
             if(issuancePane!=null) {
                 issuancePane.failure(message.getText());
                 if(maintenancePane!=null)maintenancePane.failure(message.getText());
+                if(walletPane!=null)walletPane.failure(message.getText());
+                if(travelPane!=null)travelPane.failure(message.getText());
                 Alert alert=new Alert(Alert.AlertType.ERROR,message.getText(),ButtonType.OK); alert.setHeaderText("Thao tác chưa hoàn tất"); alert.show();
             }
         }finally{lease.close();controls();}});

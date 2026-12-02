@@ -2,15 +2,19 @@
 
 Xây dựng applet chạy trong JCIDE, ứng dụng desktop JavaFX tại quầy/trạm và website quản trị có backend/database trung tâm cho thẻ vé xe buýt và tàu điện. Giữ bốn giai đoạn Java Card: demo tối thiểu, nghiệp vụ, mã hóa dữ liệu và bảo mật giao dịch; bổ sung các mốc web W0..W3 gắn vào giai đoạn 2..4.
 
-Repository hiện có applet protocol 2, JavaFX phát hành một lần, backend/MySQL nhận xác nhận và Angular danh sách/chi tiết thẻ. Luồng phát hành và phục hồi đã qua kiểm thử source harness + HTTP/MySQL/JavaFX/browser; người dùng xác nhận phát hành/đọc thẻ thành công nhưng chưa có đầy đủ bằng chứng nghiệm thu protocol 2 và phục hồi trên JCIDE. Luồng G1 trước đó đã được người dùng xác nhận, source G1 lưu ở `card-applet/legacy-stage-1`. Hồ sơ/ảnh/đổi PIN đã có mã mở rộng và kiểm thử tự động; ví/vé và giao dịch tài chính vẫn chưa triển khai.
+Repository hiện có applet protocol2/capability15, JavaFX phát hành/hồ sơ/ảnh/PIN/ví/vé, backend/MySQL intent và xác nhận, Angular chi tiết thẻ/giao dịch/báo cáo/đối chiếu/audit/CSV và quản trị tài khoản/thiết bị. Mốc1–6 đã có mã và kiểm thử tự động; nghiệm thu trực tiếp JCIDE/CAP, EEPROM/reset vẫn chờ. Xem [checklist trọn luồng27](docs/27-ve-luot-ve-thang-va-w2.md). AES/chữ ký và nhiều thẻ mô phỏng chưa triển khai.
 
 Luồng phát hành hiện tại: **nhập hồ sơ/ảnh/PIN trên web → dịch vụ cục bộ ghi thẻ và xác nhận**. Trong IntelliJ **chỉ Run `vn.transport.desktop.ui.DesktopLauncher`**: JavaFX và cầu nối web tự khởi động cùng nhau. Mở tab Kết nối web, bấm Sao chép mã kết nối rồi dán vào web, chọn reader và bấm Phát hành ngay từ web. PIN chỉ gửi đến127.0.0.1:8765, không qua backend/MySQL/journal. Xem [hướng dẫn23](docs/23-phat-hanh-truc-tiep-tren-web.md), [desktop thống nhất25](docs/25-desktop-thong-nhat.md) và [kết quả bridge24](docs/24-ket-qua-phat-hanh-web-va-pin.md).
 
-Backend/Angular vẫn8080/4200, MySQL3306, schemaV4; không thêm migration hoặc sửa applet ở đợt cầu nối này. Giữ JCIDE chạy bản maintenance hiện tại, không Debug/cài lại chỉ vì đổi giao diện. Luồng [web chuẩn bị → quầy JavaFX ghi](docs/21-phieu-tren-web-va-quay-javafx.md) vẫn giữ cho tương thích; đọc/sửa hồ sơ/ảnh và đổi PIN chưa chuyển qua bridge.
+Backend/Angular vẫn8080/4200, MySQL3306, schemaV8. V5 ảnh, V6 ví/nạp, V7 vé/trạng thái quản lý, V8 đối chiếu/audit. Applet vé mới protocol2/capability15; applet cũ3/7 vẫn đọc được nhưng thiếu nghiệp vụ mới. Dùng thẻ thử trống riêng cho bản mới; không cài lại thẻ gốc còn journal/UNKNOWN. Nạp/gia hạn ở quầy; qua trạm theo credential đúng tuyến; mọi PIN chỉ dùng cục bộ.
 
-Ảnh chủ động tải lên web được giữ tạm để ghi thẻ, xóa khỏi bảng tác nghiệp sau confirm ảnh. Backend vẫn không nhận PIN.
+Ảnh tải lên web được xem trước khi chọn, hiển thị trong phiếu và trang chi tiết thẻ. Sau confirm ảnh, bản JPEG tối đa 2 KiB được lưu ở `card_photos` để xem lại; ảnh tạm vẫn xóa khỏi bảng tác nghiệp. Ảnh thay thế chỉ trở thành ảnh hiện tại sau khi xác nhận ghi thành công. Quyền xem ảnh theo phạm vi hồ sơ; AUDITOR không được xem ảnh. Ảnh cũ đã bị xóa trước V5 cần tải lại qua phiếu thay ảnh. Backend vẫn không nhận PIN.
 
 [Nhiều thẻ mô phỏng và lưu trạng thái](docs/17-ke-hoach-quan-ly-nhieu-the-mo-phong.md) vẫn ở cuối G2, sau nghiệp vụ/W2 và trước mã hóa G3; chưa triển khai.
+
+## Vé lượt, vé tháng và quản trị W2
+
+Đã triển khai mốc4–6: JavaFX vé lượt/vé tháng, quầy/trạm theo vai trò, vé30 ngày và trả ví có xác nhận; web có giao dịch/báo cáo/đối chiếu/audit/CSV, tài khoản/thiết bị và trạng thái quản lý thẻ. Backend schemaV8; applet mới protocol2/capability15. Xem [checklist kiểm tra trọn luồng1–6](docs/27-ve-luot-ve-thang-va-w2.md). Các mô tả “chưa triển khai vé/W2” ở phần lịch sử bên dưới thuộc bản trước. Nghiệm thu JCIDE/CAP và mã hóa/chữ ký vẫn chưa hoàn tất.
 
 ## Phát hành thẻ và xem trên web
 
@@ -86,4 +90,4 @@ PC/SC ảo, phiên bản Java Card và khả năng mật mã phải được xá
 4. Cuối giai đoạn, giữ một bản chạy được cùng hướng dẫn và bằng chứng kiểm thử.
 5. Giai đoạn 1 và 2 dùng dữ liệu giả. Giai đoạn 4 là phần bắt buộc để đủ yêu cầu đề tài, không phải phần mở rộng tùy chọn.
 
-Mốc tiếp theo: nghiệm thu phát hành web → cầu nối → JCIDE theo tài liệu23/24, sau đó ví/vé và W2; nhiều thẻ/lưu trạng thái ở tài liệu 17 thực hiện gần cuối G2, ngay trước G3. Tiếp tục bổ sung bằng chứng JCIDE trong từng mốc. Luồng phát hành mới là phần đầu của G2/W1, chưa phải G2 hoàn chỉnh.
+Mốc tiếp theo: kiểm tra trọn luồng1–6 theo tài liệu27 trên JCIDE, bổ sung bằng chứng reset/EEPROM và nhiều thẻ/lưu trạng thái cuốiG2; sau đó mã hóaG3 và bảo mật giao dịchG4.
