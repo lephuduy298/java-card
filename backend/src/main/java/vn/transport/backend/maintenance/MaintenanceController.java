@@ -21,6 +21,7 @@ public class MaintenanceController {
  }
  @GetMapping("/terminal/card-operation-requests") public List<MaintenanceService.Operation> queue(Authentication a,@RequestAttribute("terminalId") String t) {return service.queue(a.getName(),t);}
  @PostMapping("/terminal/card-operations") public MaintenanceService.Operation reserve(@RequestBody MaintenanceService.Request r,Authentication a,@RequestAttribute("terminalId") String t) {return service.reserve(r,a.getName(),t,has(a,"ADMIN"),false);}
+ @PostMapping("/terminal/card-photo-requests") public MaintenanceService.Operation terminalPhoto(@RequestBody MaintenanceService.PhotoRequest r,Authentication a,@RequestAttribute("terminalId")String t){writer(a);return service.prepareTerminalPhoto(r,a.getName(),t,has(a,"ADMIN"));}
  @PostMapping("/terminal/card-operations/{id}/claim") public MaintenanceService.Operation claim(@PathVariable UUID id,Authentication a,@RequestAttribute("terminalId") String t) {return service.claim(id,a.getName(),t,has(a,"ADMIN"));}
  @GetMapping("/terminal/card-operations/{id}") public MaintenanceService.Operation lookup(@PathVariable UUID id,Authentication a,@RequestAttribute("terminalId") String t) {return service.owned(id,a.getName(),t);}
  @PostMapping("/terminal/card-operations/{id}/confirm") public MaintenanceService.Operation confirm(@PathVariable UUID id,@RequestBody MaintenanceService.Observation v,Authentication a,@RequestAttribute("terminalId") String t) {return service.confirm(id,v,a.getName(),t);}

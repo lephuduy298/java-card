@@ -6,7 +6,7 @@ import java.util.UUID;
 /** IDs/digest/stage and allowlisted money/outbox fields only. Never secrets, profile or raw APDU. */
 public final class IssuanceJournal implements AutoCloseable {
     private final Connection db;
-    public record Pending(UUID requestId,String digest,String state,String server,String actor) { }
+    public record Pending(UUID requestId,String digest,String state,String server,String actor,String terminalId) { }
     public record TopUp(UUID id,String cardHandle,int expectedCounter,int balanceBefore,int amount,String receipt) { }
     public record Travel(UUID id,String request,String receipt) { }
     public IssuanceJournal(Path file) throws Exception {
@@ -17,22 +17,30 @@ public final class IssuanceJournal implements AutoCloseable {
             s.execute("CREATE TABLE IF NOT EXISTS issuance_journal(slot INTEGER PRIMARY KEY CHECK(slot=1),request_id TEXT NOT NULL,digest TEXT NOT NULL,state TEXT NOT NULL,server TEXT NOT NULL,actor TEXT NOT NULL)");
             s.execute("CREATE TABLE IF NOT EXISTS top_up_journal(request_id TEXT PRIMARY KEY,card_handle TEXT NOT NULL,expected_counter INTEGER NOT NULL,balance_before INTEGER NOT NULL,amount INTEGER NOT NULL,receipt TEXT)");
             s.execute("CREATE TABLE IF NOT EXISTS travel_journal(request_id TEXT PRIMARY KEY,request TEXT NOT NULL,receipt TEXT)");
+            boolean terminalColumn=false;try(var r=s.executeQuery("PRAGMA table_info(issuance_journal)")){while(r.next())if(r.getString("name").equals("terminal_id"))terminalColumn=true;}
+            if(!terminalColumn)s.execute("ALTER TABLE issuance_journal ADD COLUMN terminal_id TEXT");
         }
     }
     public Pending pending() throws SQLException {
         try(var s=db.createStatement();var r=s.executeQuery("SELECT * FROM issuance_journal WHERE slot=1")) {
-            return r.next()?new Pending(UUID.fromString(r.getString("request_id")),r.getString("digest"),r.getString("state"),r.getString("server"),r.getString("actor")):null;
+            return r.next()?new Pending(UUID.fromString(r.getString("request_id")),r.getString("digest"),r.getString("state"),r.getString("server"),r.getString("actor"),r.getString("terminal_id")):null;
         }
     }
     public Pending start(String digest,String server,String actor) throws SQLException {
         return start(UUID.randomUUID(),digest,server,actor);
     }
+    public Pending start(String digest,String server,String actor,String terminal)throws SQLException{return start(UUID.randomUUID(),digest,server,actor,terminal);}
     public Pending start(UUID id,String digest,String server,String actor) throws SQLException {
-        Pending p=new Pending(id,digest,"PREPARING",server,actor);
-        try(var s=db.prepareStatement("INSERT INTO issuance_journal VALUES(1,?,?,?,?,?)")) {
-            s.setString(1,p.requestId().toString()); s.setString(2,digest); s.setString(3,p.state()); s.setString(4,server); s.setString(5,actor); s.executeUpdate();
+        return start(id,digest,server,actor,null);
+    }
+    public Pending start(UUID id,String digest,String server,String actor,String terminal) throws SQLException {
+        Pending p=new Pending(id,digest,"PREPARING",server,actor,terminal);
+        try(var s=db.prepareStatement("INSERT INTO issuance_journal(slot,request_id,digest,state,server,actor,terminal_id) VALUES(1,?,?,?,?,?,?)")) {
+            s.setString(1,p.requestId().toString()); s.setString(2,digest); s.setString(3,p.state()); s.setString(4,server); s.setString(5,actor);s.setString(6,terminal); s.executeUpdate();
         } return p;
     }
+    public void requireTerminal(String terminal)throws SQLException{var p=pending();if(p!=null&&(p.terminalId()==null||!p.terminalId().equals(terminal)))throw new IllegalStateException("Journal thuộc thiết bị khác hoặc chưa xác định thiết bị gốc. Cần đối chiếu đúng thiết bị.");}
+    public void bindLegacyTerminal(UUID id,String terminal)throws SQLException{if(terminal==null||terminal.isBlank())throw new IllegalStateException("Chưa xác định thiết bị gốc của journal cũ.");try(var s=db.prepareStatement("UPDATE issuance_journal SET terminal_id=? WHERE request_id=? AND terminal_id IS NULL")){s.setString(1,terminal);s.setString(2,id.toString());s.executeUpdate();}requireTerminal(terminal);}
     public void state(UUID request,String state) throws SQLException {
         String allowed=state.equals("RESERVED")?"state IN ('PREPARING','RESERVED')":state.equals("WRITE_STARTED")?"state='RESERVED'":"0=1";
         try(var s=db.prepareStatement("UPDATE issuance_journal SET state=? WHERE slot=1 AND request_id=? AND "+allowed)) {
@@ -50,10 +58,13 @@ public final class IssuanceJournal implements AutoCloseable {
         }catch(SQLException e){db.rollback();throw e;}finally{db.setAutoCommit(true);}
     }
     public Pending startTopUp(UUID id,String handle,int counter,int balance,int amount,String server,String actor) throws SQLException {
+        return startTopUp(id,handle,counter,balance,amount,server,actor,null);
+    }
+    public Pending startTopUp(UUID id,String handle,int counter,int balance,int amount,String server,String actor,String terminal) throws SQLException {
         if(id==null||id.equals(new UUID(0,0))||handle==null||!handle.matches("[a-f0-9]{32}")||counter<0||counter>=32767||balance<0||balance>10_000_000||amount<1||amount>5_000_000)throw new IllegalArgumentException("Yêu cầu nạp tiền không hợp lệ.");
         db.setAutoCommit(false);
         try {
-            Pending p=start(id,"TOPUP:"+id,server,actor);
+            Pending p=start(id,"TOPUP:"+id,server,actor,terminal);
             try(var s=db.prepareStatement("INSERT INTO top_up_journal(request_id,card_handle,expected_counter,balance_before,amount) VALUES(?,?,?,?,?)")) {
                 s.setString(1,id.toString());s.setString(2,handle);s.setInt(3,counter);s.setInt(4,balance);s.setInt(5,amount);s.executeUpdate();
             }
@@ -81,10 +92,13 @@ public final class IssuanceJournal implements AutoCloseable {
         }catch(SQLException e){db.rollback();throw e;}finally{db.setAutoCommit(true);}
     }
     public Pending startTravel(UUID id,String request,String server,String actor) throws SQLException {
+        return startTravel(id,request,server,actor,null);
+    }
+    public Pending startTravel(UUID id,String request,String server,String actor,String terminal) throws SQLException {
         if(id==null||id.equals(new UUID(0,0))||request==null||request.isBlank())throw new IllegalArgumentException("Thiếu yêu cầu vé.");
         db.setAutoCommit(false);
         try {
-            Pending p=start(id,"TRAVEL:"+id,server,actor);
+            Pending p=start(id,"TRAVEL:"+id,server,actor,terminal);
             try(var s=db.prepareStatement("INSERT INTO travel_journal(request_id,request) VALUES(?,?)")){s.setString(1,id.toString());s.setString(2,request);s.executeUpdate();}
             db.commit();return p;
         }catch(SQLException e){db.rollback();throw e;}finally{db.setAutoCommit(true);}

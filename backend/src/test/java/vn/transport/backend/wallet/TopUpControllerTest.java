@@ -25,12 +25,12 @@ class TopUpControllerTest {
   return new UsernamePasswordAuthenticationToken(name,"",List.of(new SimpleGrantedAuthority("ROLE_"+role)));
  }
  @Test void auditorCannotSeeWalletOrHistory() throws Exception {
-  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(db))).setControllerAdvice(new ApiExceptionHandler()).build();
+  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(db),null)).setControllerAdvice(new ApiExceptionHandler()).build();
   mvc.perform(get("/api/v1/cards/by-handle/"+HANDLE+"/wallet").principal(auth("audit","AUDITOR")))
    .andExpect(status().isOk()).andExpect(jsonPath("masked").value(true)).andExpect(jsonPath("snapshot").doesNotExist()).andExpect(jsonPath("transactions").doesNotExist());
  }
  @Test void walletHasNullSnapshotBeforeFirstReceiptAndOnlyCardCreatorOrAdminMayRead() throws Exception {
-  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(db))).setControllerAdvice(new ApiExceptionHandler()).build();
+  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(db),null)).setControllerAdvice(new ApiExceptionHandler()).build();
   for(var a:List.of(auth("staff","OPERATOR"),auth("admin","ADMIN"))) {
    mvc.perform(get("/api/v1/cards/by-handle/"+HANDLE+"/wallet").principal(a))
     .andExpect(status().isOk()).andExpect(content().json("{\"snapshot\":null,\"transactions\":[],\"evidenceLevel\":\"TERMINAL_REPORTED\"}"));
@@ -38,7 +38,7 @@ class TopUpControllerTest {
   mvc.perform(get("/api/v1/cards/by-handle/"+HANDLE+"/wallet").principal(auth("other","OPERATOR"))).andExpect(status().isForbidden());
  }
  @Test void terminalMutationRejectsAuditorBeforeService() throws Exception {
-  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(new JdbcTemplate()))).setControllerAdvice(new ApiExceptionHandler()).build();
+  var mvc=MockMvcBuilders.standaloneSetup(new TopUpController(new TopUpService(new JdbcTemplate()),null)).setControllerAdvice(new ApiExceptionHandler()).build();
   mvc.perform(post("/api/v1/terminal/top-ups").principal(auth("audit","AUDITOR")).requestAttr("terminalId","QUAY-1").contentType("application/json").content("{}"))
    .andExpect(status().isForbidden()).andExpect(jsonPath("code").value("ACCESS_DENIED"));
  }

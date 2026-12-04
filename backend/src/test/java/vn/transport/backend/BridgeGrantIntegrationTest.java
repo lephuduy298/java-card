@@ -22,6 +22,30 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test") @Transactional
 class BridgeGrantIntegrationTest {
+ @Test void browserCanMintBoundTopUpGrantWithoutSendingPin()throws Exception{
+  var c=issuance.reserve(UUID.randomUUID(),"Topup",LocalDate.of(2000,1,1),0,actor,terminal);
+  issuance.confirm(UUID.fromString(c.id()),new IssuanceService.Confirmation(2,1,c.cardHandle(),c.cardCode(),c.fullName(),c.birthDate(),c.priorityCode()),actor,terminal);
+  String request="{\"requestId\":\""+UUID.randomUUID()+"\",\"terminalId\":\""+terminal+"\",\"cardHandle\":\""+c.cardHandle()+"\",\"amount\":100000}";
+  mvc.perform(post("/api/v1/bridge/top-up-grants").session(session).with(csrf()).contentType("application/json").content(request)).andExpect(status().isOk()).andExpect(jsonPath("token").isString());
+ }
+ @Test void topUpGrantBindsPayloadAndCannotUseIssuanceOrAnotherTransaction()throws Exception{
+  var c=issuance.reserve(UUID.randomUUID(),"Topup bound",LocalDate.of(2000,1,1),0,actor,terminal);
+  issuance.confirm(UUID.fromString(c.id()),new IssuanceService.Confirmation(2,1,c.cardHandle(),c.cardCode(),c.fullName(),c.birthDate(),c.priorityCode()),actor,terminal);
+  UUID request=UUID.randomUUID();String g=grants.mintTopUp(request,terminal,c.cardHandle(),100000L,actor,session).token();
+  mvc.perform(get("/api/v1/terminal/bridge/top-up-authorizations/"+request).header("X-Bridge-Grant",g).header("X-Terminal-Id",terminal).header("X-Terminal-Key",key)).andExpect(status().isOk()).andExpect(jsonPath("amount").value(100000));
+  for(String path:List.of("/api/v1/terminal/issuances/"+id+"/request","/api/v1/terminal/top-ups/"+UUID.randomUUID()))mvc.perform(get(path).header("X-Bridge-Grant",g).header("X-Terminal-Id",terminal).header("X-Terminal-Key",key)).andExpect(status().isForbidden());
+  String payload="{\"id\":\""+request+"\",\"cardHandle\":\""+c.cardHandle()+"\",\"expectedCounter\":0,\"balanceBefore\":0,\"amount\":100001}";
+  mvc.perform(post("/api/v1/terminal/top-ups").header("X-Bridge-Grant",g).header("X-Terminal-Id",terminal).header("X-Terminal-Key",key).contentType("application/json").content(payload)).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/terminal/top-ups").header("X-Bridge-Grant",g).header("X-Terminal-Id",terminal).header("X-Terminal-Key",key).contentType("application/json").content(payload.replace("100001","100000"))).andExpect(status().isOk());
+  assertThrows(IssuanceFailure.class,()->grants.mintTopUp(request,terminal,c.cardHandle(),100001L,actor,session));session.invalidate();assertThrows(IssuanceFailure.class,()->grants.check(g,terminal,"GET","/api/v1/terminal/top-ups/"+request));
+ }
+ @Test void topUpGrantRejectsAuditorForeignCardStationAndUnknownFields()throws Exception{
+  var c=issuance.reserve(UUID.randomUUID(),"Scope",LocalDate.of(2000,1,1),0,"other_staff",terminal);
+  issuance.confirm(UUID.fromString(c.id()),new IssuanceService.Confirmation(2,1,c.cardHandle(),c.cardCode(),c.fullName(),c.birthDate(),c.priorityCode()),"other_staff",terminal);
+  assertThrows(IssuanceFailure.class,()->grants.mintTopUp(UUID.randomUUID(),terminal,c.cardHandle(),1L,actor,session));
+  db.update("UPDATE terminals SET role='TRAM_XE_BUYT' WHERE terminal_id=?",terminal);assertThrows(IssuanceFailure.class,()->grants.mintTopUp(UUID.randomUUID(),terminal,c.cardHandle(),1L,actor,session));
+  mvc.perform(post("/api/v1/bridge/top-up-grants").with(user("audit").roles("AUDITOR")).with(csrf()).contentType("application/json").content("{\"pin\":\"123456\"}")).andExpect(status().isBadRequest());
+ }
  @Autowired JdbcTemplate db;@Autowired IssuanceService issuance;@Autowired BridgeGrants grants;@Autowired MockMvc mvc;
  final String actor="bridge_staff",terminal="BRIDGE-TEST",key="f".repeat(64);MockHttpSession session;UUID id;String token;
  @BeforeEach void setup(){assertEquals("transport_admin_test",db.queryForObject("SELECT DATABASE()",String.class));db.update("INSERT IGNORE INTO users(username,display_name,password_hash,enabled) VALUES(?,'Bridge fixture','unused',1)",actor);db.update("INSERT IGNORE INTO user_roles(user_id,role_name) SELECT id,'OPERATOR' FROM users WHERE username=?",actor);db.update("INSERT IGNORE INTO terminals(terminal_id,name,role,key_hash) VALUES(?,'Bridge test','QUAY_DICH_VU',?)",terminal,TerminalBootstrap.hash(key));id=UUID.fromString(issuance.prepareWeb(UUID.randomUUID(),"Bridge",LocalDate.of(2000,1,1),0,null,actor).id());session=new MockHttpSession();session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,new SecurityContextImpl(new UsernamePasswordAuthenticationToken(actor,null,List.of(new SimpleGrantedAuthority("ROLE_OPERATOR")))));token=grants.mint(id,terminal,actor,session).token();}

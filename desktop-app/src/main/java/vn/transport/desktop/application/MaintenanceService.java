@@ -14,8 +14,9 @@ public final class MaintenanceService {
  public record Readback(Profile profile,CardMetadata metadata,byte[] photo) { }
  public static void pin(char[] p) {if(p.length!=6)throw new IllegalArgumentException("PIN phải có 6 chữ số.");for(char c:p)if(c<'0'||c>'9')throw new IllegalArgumentException("PIN phải có 6 chữ số.");}
  public static String hash(byte[] b) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}
- private void owner(IssuanceJournal.Pending p) {
+ private void owner(IssuanceJournal.Pending p)throws Exception {
   if(!p.digest().startsWith("MAINT:")||!p.actor().equals(backend.actor())||!p.server().equals(backend.base()))throw new IllegalStateException("Có phiếu khác. Dùng đúng chức năng, nhân viên và backend để đối chiếu.");
+  if(p.terminalId()==null){var original=backend.operation(p.requestId());journal.bindLegacyTerminal(p.requestId(),original.terminalId());}journal.requireTerminal(backend.terminalId());
  }
  private void identity(CardOperation o) throws Exception {if(!card.identity().cardHandle().equals(o.cardHandle()))throw new IllegalStateException("Không phải thẻ của phiếu. Không gửi PIN.");}
  public Readback read(char[] secret) throws Exception {
@@ -30,7 +31,7 @@ public final class MaintenanceService {
    if(webId==null&&kind.equals("PHOTO")&&(photo==null||photo.length<1||photo.length>2048))throw new IllegalArgumentException("Chọn ảnh trước khi ghi.");
    var id=card.identity();var metadata=card.metadata();var pending=journal.pending();CardOperation operation;
    if(webId!=null) {
-    if(pending==null)pending=journal.start(webId,"MAINT:WEB:"+webId,backend.base(),backend.actor());
+    if(pending==null)pending=journal.start(webId,"MAINT:WEB:"+webId,backend.base(),backend.actor(),backend.terminalId());
     owner(pending);if(!pending.requestId().equals(webId)||pending.state().equals("WRITE_STARTED"))throw new IllegalStateException("Có thao tác chưa rõ kết quả. Dùng Đối chiếu cập nhật.");
     operation=backend.claimOperation(webId);
     if(!Set.of("PROFILE","PHOTO").contains(operation.kind()))throw new IllegalArgumentException("Phiếu web phải là hồ sơ hoặc ảnh.");
@@ -40,12 +41,12 @@ public final class MaintenanceService {
     }
    } else {
     String digest="MAINT:"+hash((id.cardHandle()+"\n"+kind+"\n"+(kind.equals("PROFILE")?name+"\n"+birth+"\n"+priority:kind.equals("PHOTO")?hash(photo):"PIN_CHANGE")).getBytes(StandardCharsets.UTF_8));
-    if(pending==null)pending=journal.start(digest,backend.base(),backend.actor());
+    if(pending==null)pending=journal.start(UUID.randomUUID(),digest,backend.base(),backend.actor(),backend.terminalId());
     owner(pending);if(!pending.digest().equals(digest)||pending.state().equals("WRITE_STARTED"))throw new IllegalStateException("Có thao tác khác hoặc kết quả chưa rõ. Dùng Đối chiếu cập nhật.");
     Map<String,Object> request=new HashMap<>();request.put("id",pending.requestId());request.put("cardHandle",id.cardHandle());request.put("kind",kind);request.put("expectedRevision",metadata.revision());
     if(kind.equals("PROFILE")){request.put("fullName",name);request.put("birthDate",birth);request.put("priorityCode",priority);}
     if(kind.equals("PHOTO")){request.put("photoLength",photo.length);request.put("photoDigest",hash(photo));}
-    operation=backend.reserveOperation(request);
+    operation=kind.equals("PHOTO")?backend.reservePhoto(pending.requestId(),id.cardHandle(),metadata.revision(),photo):backend.reserveOperation(request);
    }
    if(operation.status().equals("CONFIRMED")) {journal.complete(pending.requestId());return operation;}
    journal.state(pending.requestId(),"RESERVED");identity(operation);

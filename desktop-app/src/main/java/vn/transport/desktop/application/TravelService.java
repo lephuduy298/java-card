@@ -53,7 +53,7 @@ public final class TravelService {
   try{
    MaintenanceService.pin(secret);if(journal.pending()!=null)throw new IllegalStateException("Đang có thao tác chờ; đối chiếu trước.");sameCard(handle);touched=true;capable();card.verifyPin(secret.clone());var wallet=card.wallet();
    var r=new TravelRequest(UUID.randomUUID(),handle,wallet.counter(),wallet.balance(),kind,route,station,date,allowWallet,feeConfirmed);validate(r);
-   id=r.id();journal.startTravel(id,json.writeValueAsString(r),backend.base(),backend.actor());sameIntent(r,backend.reserveTravel(r));journal.state(id,"RESERVED");journal.state(id,"WRITE_STARTED");return settle(r,write(r));
+   id=r.id();journal.startTravel(id,json.writeValueAsString(r),backend.base(),backend.actor(),backend.terminalId());sameIntent(r,backend.reserveTravel(r));journal.state(id,"RESERVED");journal.state(id,"WRITE_STARTED");return settle(r,write(r));
   }catch(Exception ex){failed(id,ex);throw ex;}finally{Arrays.fill(secret,'\0');if(touched)end();}
  }
  public TravelIntent recover(char[] secret)throws Exception {
@@ -61,6 +61,7 @@ public final class TravelService {
   try{
    var p=journal.pending();if(p==null||!p.digest().startsWith("TRAVEL:")||!p.server().equals(backend.base())||!p.actor().equals(backend.actor()))throw new IllegalStateException("Dùng đúng chức năng vé, nhân viên và backend của journal đang chờ.");
    id=p.requestId();var local=journal.travel(id);if(local==null)throw new IllegalStateException("Thiếu chi tiết journal vé, không ghi lại.");var r=json.readValue(local.request(),TravelRequest.class);validate(r);if(!id.equals(r.id()))throw new IllegalStateException("Mã journal không khớp yêu cầu.");
+   if(p.terminalId()==null){var original=backend.travel(id);sameIntent(r,original);journal.bindLegacyTerminal(id,original.terminalId());}journal.requireTerminal(backend.terminalId());
    if(local.receipt()!=null){sameIntent(r,backend.travel(id));return settle(r,json.readValue(local.receipt(),TravelReceipt.class));}
    TravelIntent remote=p.state().equals("PREPARING")?backend.reserveTravel(r):backend.travel(id);sameIntent(r,remote);if(p.state().equals("PREPARING"))journal.state(id,"RESERVED");
    MaintenanceService.pin(secret);sameCard(r.cardHandle());touched=true;capable();card.verifyPin(secret.clone());TravelReceipt receipt;

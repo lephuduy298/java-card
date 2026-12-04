@@ -24,11 +24,11 @@ public class UnifiedDesktopUiSmoke extends Application {
   CardTransport transport=new CardTransport(){public List<String>readers(){return List.of("UI fixture reader");}public void connect(String n){}public void disconnect(){}public ResponseAPDU transmit(CommandAPDU c){return new ResponseAPDU(c.getINS()==0x10?new byte[]{2,0,5,3,(byte)0x90,0}:new byte[]{(byte)0x90,0});}};
   card=new CardClient(transport);app=new TransportApp(card,0,"http://127.0.0.1:8081",credential,dir.resolve("journal.sqlite"));
  }
- @Override public void start(Stage stage){this.stage=stage;app.start(stage);await(()->!((Button)stage.getScene().lookup("#copy-web-code")).isDisabled()&&!((Button)stage.getScene().lookup("#connect-card")).isDisabled(),this::connected, System.nanoTime()+TimeUnit.SECONDS.toNanos(10));}
+ @Override public void start(Stage stage){this.stage=stage;app.start(stage);await(()->((Button)stage.getScene().lookup("#retry-web-connection")).isDisabled()&&!((Button)stage.getScene().lookup("#connect-card")).isDisabled(),this::connected, System.nanoTime()+TimeUnit.SECONDS.toNanos(10));}
  void await(BooleanSupplier condition,Runnable next,long deadline){try{if(condition.getAsBoolean()){next.run();return;}if(System.nanoTime()>deadline)throw new AssertionError("UI timeout");PauseTransition pause=new PauseTransition(Duration.millis(60));pause.setOnFinished(e->await(condition,next,deadline));pause.play();}catch(Throwable e){fail(e);}}
  void connected(){try{
-  var tabs=(TabPane)stage.getScene().getRoot();if(!tabs.getTabs().getFirst().getText().equals("Kết nối web"))throw new AssertionError("Web tab not first");
-  String token=((PasswordField)stage.getScene().lookup("#web-pairing-code")).getText();if(!token.matches("[a-f0-9]{64}"))throw new AssertionError("Missing pairing token");
+  var tabs=(TabPane)stage.getScene().lookup("#role-tabs");if(!tabs.getTabs().stream().map(Tab::getText).toList().equals(List.of("Quầy dịch vụ","Trạm xe buýt","Trạm tàu điện")))throw new AssertionError("Expected three role tabs");
+  if(tabs.getTabs().stream().anyMatch(t->!t.isDisabled())||stage.getScene().lookup("#web-pairing-code")!=null)throw new AssertionError("Unauthenticated role enabled or pairing UI remains");String token="";
   String label=((Label)stage.getScene().lookup("#web-connection-status")).getText();var match=java.util.regex.Pattern.compile("127.0.0.1:(\\d+)").matcher(label);if(!match.find())throw new AssertionError("No service port");String base="http://127.0.0.1:"+match.group(1);
   ((Button)stage.getScene().lookup("#connect-card")).fire();
   await(()->card.state()==ConnectionState.APPLET_SELECTED&&!((Button)stage.getScene().lookup("#connect-card")).isDisabled(),()->{
@@ -38,7 +38,7 @@ public class UnifiedDesktopUiSmoke extends Application {
  void finish(HttpClient http,String base,String token){try{
   var image=stage.getScene().snapshot(null);var out=new BufferedImage((int)image.getWidth(),(int)image.getHeight(),BufferedImage.TYPE_INT_ARGB);for(int y=0;y<out.getHeight();y++)for(int x=0;x<out.getWidth();x++)out.setRGB(x,y,image.getPixelReader().getArgb(x,y));ImageIO.write(out,"png",Path.of("integration-tests/target/unified-desktop.png").toFile());app.stop();stage.hide();
   check.execute(()->{try{try{http.send(HttpRequest.newBuilder(URI.create(base+"/bridge/status")).timeout(java.time.Duration.ofSeconds(2)).header("Origin","http://127.0.0.1:4200").header("Authorization","Bearer "+token).GET().build(),HttpResponse.BodyHandlers.ofString());throw new AssertionError("Bridge still running after app close");}catch(java.io.IOException expected){}
-   System.out.println("PASS: one desktop starts JavaFX and loopback, displays masked code, shared reader session survives discovery, closing app stops bridge.");check.shutdown();Platform.exit();}catch(Throwable e){fail(e);}});
+   System.out.println("PASS: three role tabs, no pairing UI, background bridge, shared reader session survives discovery, closing app stops bridge.");check.shutdown();Platform.exit();}catch(Throwable e){fail(e);}});
  }catch(Throwable e){fail(e);}}
  void fail(Throwable e){e.printStackTrace();if(app!=null)app.stop();check.shutdownNow();Platform.exit();System.exit(1);}
  public static void main(String[] args){launch(args);}

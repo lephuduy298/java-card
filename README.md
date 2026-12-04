@@ -1,10 +1,15 @@
 # Triển khai thẻ vé giao thông công cộng bằng Java Card
 
+## Luồng demo hiện tại — 04/12/2026
+
+Website phát hành và nạp tiền qua bridge tự chạy cùng `DesktopLauncher`, không còn mã pairing hoặc tab Kết nối web. JavaFX có phần kết nối/đăng nhập thiết bị dùng chung và ba tab Quầy dịch vụ / Trạm xe buýt / Trạm tàu điện; quầy sửa hồ sơ/ảnh trực tiếp sau khi đọc thẻ bằng PIN. Giữ một lần quét xác nhận lượt đi và giao thức applet hiện có. Xem [hướng dẫn demo hiện tại](docs/28-demo-web-javafx-jcide.md).
+
+
 Xây dựng applet chạy trong JCIDE, ứng dụng desktop JavaFX tại quầy/trạm và website quản trị có backend/database trung tâm cho thẻ vé xe buýt và tàu điện. Giữ bốn giai đoạn Java Card: demo tối thiểu, nghiệp vụ, mã hóa dữ liệu và bảo mật giao dịch; bổ sung các mốc web W0..W3 gắn vào giai đoạn 2..4.
 
 Repository hiện có applet protocol2/capability15, JavaFX phát hành/hồ sơ/ảnh/PIN/ví/vé, backend/MySQL intent và xác nhận, Angular chi tiết thẻ/giao dịch/báo cáo/đối chiếu/audit/CSV và quản trị tài khoản/thiết bị. Mốc1–6 đã có mã và kiểm thử tự động; nghiệm thu trực tiếp JCIDE/CAP, EEPROM/reset vẫn chờ. Xem [checklist trọn luồng27](docs/27-ve-luot-ve-thang-va-w2.md). AES/chữ ký và nhiều thẻ mô phỏng chưa triển khai.
 
-Luồng phát hành hiện tại: **nhập hồ sơ/ảnh/PIN trên web → dịch vụ cục bộ ghi thẻ và xác nhận**. Trong IntelliJ **chỉ Run `vn.transport.desktop.ui.DesktopLauncher`**: JavaFX và cầu nối web tự khởi động cùng nhau. Mở tab Kết nối web, bấm Sao chép mã kết nối rồi dán vào web, chọn reader và bấm Phát hành ngay từ web. PIN chỉ gửi đến127.0.0.1:8765, không qua backend/MySQL/journal. Xem [hướng dẫn23](docs/23-phat-hanh-truc-tiep-tren-web.md), [desktop thống nhất25](docs/25-desktop-thong-nhat.md) và [kết quả bridge24](docs/24-ket-qua-phat-hanh-web-va-pin.md).
+Luồng phát hành hiện tại: **nhập hồ sơ/ảnh/PIN trên web → dịch vụ cục bộ ghi thẻ và xác nhận**. Trong IntelliJ **chỉ Run `vn.transport.desktop.ui.DesktopLauncher`**: JavaFX và cầu nối web tự khởi động cùng nhau. Website tự kết nối bridge; chọn reader và bấm Phát hành ngay từ web. PIN chỉ gửi đến127.0.0.1:8765, không qua backend/MySQL/journal. Xem [hướng dẫn23](docs/23-phat-hanh-truc-tiep-tren-web.md), [desktop thống nhất25](docs/25-desktop-thong-nhat.md) và [kết quả bridge24](docs/24-ket-qua-phat-hanh-web-va-pin.md).
 
 Backend/Angular vẫn8080/4200, MySQL3306, schemaV8. V5 ảnh, V6 ví/nạp, V7 vé/trạng thái quản lý, V8 đối chiếu/audit. Applet vé mới protocol2/capability15; applet cũ3/7 vẫn đọc được nhưng thiếu nghiệp vụ mới. Dùng thẻ thử trống riêng cho bản mới; không cài lại thẻ gốc còn journal/UNKNOWN. Nạp/gia hạn ở quầy; qua trạm theo credential đúng tuyến; mọi PIN chỉ dùng cục bộ.
 
@@ -18,7 +23,7 @@ Backend/Angular vẫn8080/4200, MySQL3306, schemaV8. V5 ảnh, V6 ví/nạp, V7 
 
 ## Phát hành thẻ và xem trên web
 
-Run backend/Angular bằng IDE như trước. Desktop: Run `vn.transport.desktop.ui.DesktopLauncher` với JDK21, working directory trong checkout, giữ credential/journal hiện có và JCIDE đang chạy. Website → Danh sách thẻ → Chuẩn bị phát hành → kết nối reader → nhập hồ sơ/ảnh/PIN → Phát hành ngay từ web. Nếu mất phản hồi, giữ thẻ gốc và dùng Đối chiếu kết quả, không tạo phiếu mới. Xem [tài liệu23](docs/23-phat-hanh-truc-tiep-tren-web.md).
+Run backend/Angular bằng IDE như trước. Desktop: Run `vn.transport.desktop.ui.DesktopLauncher` với JDK21, working directory trong checkout, giữ credential/journal hiện có và JCIDE đang chạy. Website → Danh sách thẻ → Chuẩn bị phát hành → chọn reader cục bộ → nhập hồ sơ/ảnh/PIN → Phát hành ngay từ web. Nếu mất phản hồi, giữ thẻ gốc và dùng Đối chiếu kết quả, không tạo phiếu mới. Xem [tài liệu23](docs/23-phat-hanh-truc-tiep-tren-web.md).
 
 Không cài lại thẻ gốc đang chờ đối chiếu. Journal giữ tiến độ trong `.local/issuance-journal.sqlite`, không có PIN/password/profile bản rõ. Credential HTTP quầy ở `.local/terminal-credentials.properties` là file riêng tư, không đưa lên web hoặc repository.
 

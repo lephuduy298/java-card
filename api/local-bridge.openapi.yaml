@@ -1,25 +1,23 @@
 openapi: 3.0.3
 info:
   title: Local card bridge and scoped backend grants
-  version: 1.0.0
+  version: 2.0.0
   description: >-
     Same-machine development only. Browser PIN is only sent to loopback8765, never backend8080.
     Default bridge Origins are http://127.0.0.1:4200 and http://localhost:4200; exact Host required.
-    Pairing token is random per process, no cookie or wildcard CORS. Unknown fields rejected.
+    No manual pairing. Exact demo Origins, loopback Host, scoped backend grants and terminal credentials remain required.
+    Terminal credentials are captured at service startup. Unknown fields rejected.
 servers:
   - url: http://127.0.0.1:8765
 paths:
   /bridge/status:
     get:
-      security: [{pairing: []}]
       summary: Enumerate local readers without verifying PIN
       responses:
-        '200': {description: 'terminalId, backend URL, busy flag, readers array'}
-        '401': {description: Wrong pairing code}
+        '200': {description: 'terminalId, backend URL, busy flag, readers array; optional readerError when PCSC unavailable, outbox recovery remains available'}
         '403': {description: Origin or Host denied}
   /bridge/issue:
     post:
-      security: [{pairing: []}]
       summary: Issue or reconcile one bound web request
       description: Serial device access; body maximum4096 bytes. PIN is wiped from application-owned buffers after use.
       requestBody:
@@ -39,7 +37,6 @@ paths:
       responses:
         '200': {description: 'id/cardCode/status/message; CONFIRMED only after required photo completes; ISSUING may require explicit continuation'}
         '400': {description: Invalid request, no PIN echoed}
-        '401': {description: Wrong pairing code}
         '403': {description: Origin/Host or backend delegation denied}
         '409': {description: Busy, wrong card/PIN, pending journal or uncertain outcome; reconcile explicitly}
         '413': {description: Body over limit}
@@ -71,7 +68,64 @@ paths:
         '400': {description: Invalid fields, including unexpected PIN}
         '403': {description: Wrong role/session/owner/terminal/CSRF}
         '429': {description: Active grant limit reached}
+  /bridge/top-up:
+    post:
+      summary: Submit or reconcile a bound top-up on the local card
+      description: >-
+        Uses shared card workflow queue and durable journal/outbox. UUID is stable across reload/retry.
+        RECOVER without journal never starts a new write; a settled backend intent can be returned without a card.
+        A stored receipt only needs HTTP ACK, not reader or PIN. After WRITE_STARTED, only read receipt, never resend TOP_UP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, grant, reader, cardHandle, amount, pin, mode]
+              properties:
+                requestId: {type: string, format: uuid}
+                grant: {type: string, pattern: '^[a-f0-9]{64}$'}
+                reader: {type: string, maxLength: 256, description: Empty allowed for HTTP-only recovery}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                amount: {type: integer, minimum: 1, maximum: 5000000}
+                pin: {type: string, writeOnly: true, description: Six ASCII digits for card access; empty for HTTP-only recovery}
+                mode: {type: string, enum: [SUBMIT, RECOVER]}
+      responses:
+        '200': {description: 'id/status/amount/balanceAfter/counter/message/needsReconcile; status SUCCESS or REJECTED'}
+        '400': {description: Invalid fields}
+        '403': {description: Origin or Host denied}
+        '409': {description: 'Busy, card error or uncertain outcome. safeToSubmit=true only for definite prewrite SUBMIT refusal; retry same UUID explicitly, never a new transaction.'}
+        '413': {description: Body over4096 bytes}
+  /api/v1/bridge/top-up-grants:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    post:
+      security: [{staffSession: []}]
+      summary: Mint five-minute TOP_UP delegation bound to UUID/card/amount/device/staff/session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, terminalId, cardHandle, amount]
+              properties:
+                requestId: {type: string, format: uuid}
+                terminalId: {type: string}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                amount: {type: integer, minimum: 1, maximum: 5000000}
+      responses:
+        '200': {description: 'token/expiresAt/actor; never store or log token'}
+        '403': {description: Wrong role, scope, device, session or changed immutable request}
+  /api/v1/terminal/bridge/top-up-authorizations/{id}:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    get:
+      summary: Validate TOP_UP grant plus terminal credential before touching card
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: 'requestId/actor/terminalId/cardHandle/amount; intent need not exist yet'}
+        '403': {description: Invalid or expired grant, device key, role or web session}
 components:
   securitySchemes:
-    pairing: {type: http, scheme: bearer, description: Ephemeral local pairing code}
     staffSession: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}

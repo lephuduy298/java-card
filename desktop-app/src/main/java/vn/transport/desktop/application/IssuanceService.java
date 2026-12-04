@@ -15,8 +15,9 @@ public final class IssuanceService {
     public static String digest(String name,LocalDate birth,int priority) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((name+"\n"+birth+"\n"+priority).getBytes(StandardCharsets.UTF_8)));
     }
-    private void owner(IssuanceJournal.Pending p) {
+    private void owner(IssuanceJournal.Pending p)throws Exception {
         if(!p.actor().equals(backend.actor())||!p.server().equals(backend.base())) throw new IllegalStateException("Đăng nhập đúng nhân viên/backend của phiếu đang chờ.");
+        if(p.terminalId()==null){String terminal;if(p.digest().startsWith("MAINT:"))terminal=backend.operation(p.requestId()).terminalId();else if(p.digest().startsWith("ISSUE:WEB:"))terminal=backend.previewIssuance(UUID.fromString(p.digest().substring(10))).terminalId();else terminal=backend.lookup(p.requestId()).terminalId();journal.bindLegacyTerminal(p.requestId(),terminal);}journal.requireTerminal(backend.terminalId());
     }
     private void pin(char[] pin) { if(pin.length!=6) throw new IllegalArgumentException("PIN phải có 6 chữ số."); for(char c:pin) if(c<'0'||c>'9') throw new IllegalArgumentException("PIN phải có 6 chữ số."); }
     public Issuance issueRequest(UUID request,char[] pin) throws Exception {
@@ -38,7 +39,7 @@ public final class IssuanceService {
             var status=card.getStatus();
             if(status.version()!=2||status.lifecycle()!=0)throw new IllegalStateException("Cần thẻ trống. Nếu đã gửi INITIALIZE, dùng Đối chiếu phiếu chờ.");
             if(!reserved.status().equals("ISSUING"))throw new IllegalStateException("Phiếu chưa rõ kết quả, không tự ghi thẻ trống.");
-            if(pending==null)pending=journal.start(reserved.clientRequestId(),"ISSUE:WEB:"+request,backend.base(),backend.actor());
+            if(pending==null)pending=journal.start(reserved.clientRequestId(),"ISSUE:WEB:"+request,backend.base(),backend.actor(),backend.terminalId());
             if(pending.state().equals("WRITE_STARTED"))throw new IllegalStateException("Đã bắt đầu ghi, không gửi lại INITIALIZE.");
             journal.state(pending.requestId(),"RESERVED");
             if(card.getStatus().lifecycle()!=0)throw new IllegalStateException("Thẻ đã thay đổi; cần đối chiếu.");
@@ -67,7 +68,7 @@ public final class IssuanceService {
             var status=card.getStatus();
             if(status.version()!=2||status.lifecycle()!=0) throw new IllegalStateException("Cần applet phiên bản 2 chưa phát hành. Không ghi đè thẻ đang hoạt động.");
             String digest=digest(name,birth,priority);
-            var p=journal.pending(); if(p==null) p=journal.start(digest,backend.base(),backend.actor());
+            var p=journal.pending(); if(p==null) p=journal.start(UUID.randomUUID(),digest,backend.base(),backend.actor(),backend.terminalId());
             owner(p);
             if(!p.digest().equals(digest)||p.state().equals("WRITE_STARTED")) throw new IllegalStateException("Có phiếu chờ khác hoặc kết quả chưa rõ. Dùng Đối chiếu phiếu chờ.");
             reserved=backend.reserve(p.requestId(),name,birth,priority);

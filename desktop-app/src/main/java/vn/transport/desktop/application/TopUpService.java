@@ -54,13 +54,25 @@ public final class TopUpService {
   backend.uncertainTopUp(id);
  }
  public TopUpIntent submit(String expectedHandle,int amount,char[] secret) throws Exception {
+  return submit(UUID.randomUUID(),expectedHandle,amount,secret);
+ }
+ public TopUpIntent submit(UUID requestId,String expectedHandle,int amount,char[] secret) throws Exception {
   boolean touched=false;UUID id=null;
   try {
+   if(requestId==null||requestId.equals(new UUID(0,0)))throw new IllegalArgumentException("Mã nạp tiền không hợp lệ.");
+   var pending=journal.pending();
+   if(pending!=null){var local=journal.topUp(requestId);if(!pending.requestId().equals(requestId)||local==null||!local.cardHandle().equals(expectedHandle)||local.amount()!=amount)throw new IllegalStateException("Có thao tác khác đang chờ. Đối chiếu trước.");return recover(secret);}
+   TopUpIntent existing=null;try{existing=backend.topUp(requestId);}catch(BackendClient.Failure e){if(e.status()!=404)throw e;}
+   if(existing!=null){
+    if(!existing.cardHandle().equals(expectedHandle)||existing.amount()!=amount||!existing.createdBy().equals(backend.actor())||!existing.terminalId().equals(backend.terminalId()))throw new IllegalStateException("Mã nạp tiền đã gắn với nội dung khác.");
+    if(Set.of("SUCCESS","REJECTED").contains(existing.status()))return existing;
+    throw new IllegalStateException("Giao dịch chưa rõ kết quả và thiếu journal. Giữ thẻ gốc để đối chiếu.");
+   }
    MaintenanceService.pin(secret);if(amount<1||amount>5_000_000)throw new IllegalArgumentException("Mỗi lần nạp từ 1 đến 5.000.000 đồng.");
    if(journal.pending()!=null)throw new IllegalStateException("Đang có thao tác chờ. Đối chiếu trước khi nạp tiếp.");
    sameCard(expectedHandle);touched=true;walletCapable();card.verifyPin(secret.clone());WalletState wallet=card.wallet();
    if(wallet.counter()>=32767)throw new IllegalStateException("Ví đã đạt giới hạn bộ đếm demo.");
-   id=UUID.randomUUID();journal.startTopUp(id,expectedHandle,wallet.counter(),wallet.balance(),amount,backend.base(),backend.actor());
+   id=requestId;journal.startTopUp(id,expectedHandle,wallet.counter(),wallet.balance(),amount,backend.base(),backend.actor(),backend.terminalId());
    var local=journal.topUp(id);sameIntent(local,backend.reserveTopUp(local));journal.state(id,"RESERVED");journal.state(id,"WRITE_STARTED");
    return settle(local,card.topUp(id,wallet.counter(),amount));
   }catch(Exception e){failed(id,e);throw e;}
@@ -72,6 +84,7 @@ public final class TopUpService {
    var p=journal.pending();if(p==null)throw new IllegalStateException("Không có giao dịch nạp tiền chờ.");
    if(!p.digest().startsWith("TOPUP:")||!p.actor().equals(backend.actor())||!p.server().equals(backend.base()))throw new IllegalStateException("Dùng đúng chức năng, backend và nhân viên đã tạo journal.");
    id=p.requestId();var local=journal.topUp(id);if(local==null)throw new IllegalStateException("Thiếu chi tiết journal; không được nạp lại.");
+   if(p.terminalId()==null){var original=backend.topUp(id);sameIntent(local,original);journal.bindLegacyTerminal(id,original.terminalId());}journal.requireTerminal(backend.terminalId());
    if(local.receipt()!=null){sameIntent(local,backend.topUp(id));return settle(local,json.readValue(local.receipt(),TopUpReceipt.class));}
    TopUpIntent remote;
    if(p.state().equals("PREPARING")){remote=backend.reserveTopUp(local);sameIntent(local,remote);journal.state(id,"RESERVED");}

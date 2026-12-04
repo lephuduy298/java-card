@@ -40,17 +40,17 @@ class TravelServiceTest {
  void remote(TravelRequest request){intent=json.valueToTree(request);intent.put("status","UNKNOWN").put("createdBy","staff").put("terminalId","TEST-COUNTER").put("fee",0);}
  @Test void rejectedPassDoesNotAutomaticallyCreateWalletPayment()throws Exception {
   UUID id=UUID.randomUUID();var script=new CardClientTest.Script(identity(),"0201050F9000","9000","00000000C3509000",TravelClientTest.receipt(id,1,2,1,1,false,0,50000,50000,2,2,0,null,null),"9000");
-  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTravel(id,json.writeValueAsString(request(id,false)),backend.base(),backend.actor());var result=new TravelService(new CardClient(script),backend,j).recover("123456".toCharArray());assertEquals("REJECTED",result.status());assertEquals("NO_PASS",result.reason());assertNull(j.pending());}
+  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTravel(id,json.writeValueAsString(request(id,false)),backend.base(),backend.actor(),backend.terminalId());var result=new TravelService(new CardClient(script),backend,j).recover("123456".toCharArray());assertEquals("REJECTED",result.status());assertEquals("NO_PASS",result.reason());assertNull(j.pending());}
   assertEquals(1,script.commands.stream().filter(c->c.getINS()==0x64).count());assertEquals(1,confirms);
  }
  @Test void lostCardResultIsReadWithoutReplayingTrip()throws Exception {
   UUID id=UUID.randomUUID();var r=request(id,true);remote(r);var script=new CardClientTest.Script(identity(),"0201050F9000","9000",TravelClientTest.receipt(id,1,2,1,1,true,8000,50000,42000,1,0,0,null,null),"9000");
-  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTravel(id,json.writeValueAsString(r),backend.base(),backend.actor());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");assertEquals(42000,new TravelService(new CardClient(script),backend,j).recover("123456".toCharArray()).balanceAfter());assertNull(j.pending());}
+  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTravel(id,json.writeValueAsString(r),backend.base(),backend.actor(),backend.terminalId());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");assertEquals(42000,new TravelService(new CardClient(script),backend,j).recover("123456".toCharArray()).balanceAfter());assertNull(j.pending());}
   assertEquals(0,script.commands.stream().filter(c->c.getINS()==0x64||c.getINS()==0x65).count());
  }
  @Test void outboxSurvivesLostHttpAckAndNeedsNoCardOrPin()throws Exception {
   UUID id=UUID.randomUUID();var request=request(id,true);remote(request);loseAck=true;Path file=temporary.resolve("journal.sqlite");var script=new CardClientTest.Script();
-  try(var j=new IssuanceJournal(file)){j.startTravel(id,json.writeValueAsString(request),backend.base(),backend.actor());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");j.saveTravelReceipt(id,json.writeValueAsString(new TravelReceipt(id,1,"TRIP",1,1,date,true,8000,50000,42000,"SUCCESS","OK",0,null,null)));assertThrows(BackendClient.Failure.class,()->new TravelService(new CardClient(script),backend,j).recover(new char[0]));assertNotNull(j.pending());}
+  try(var j=new IssuanceJournal(file)){j.startTravel(id,json.writeValueAsString(request),backend.base(),backend.actor(),backend.terminalId());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");j.saveTravelReceipt(id,json.writeValueAsString(new TravelReceipt(id,1,"TRIP",1,1,date,true,8000,50000,42000,"SUCCESS","OK",0,null,null)));assertThrows(BackendClient.Failure.class,()->new TravelService(new CardClient(script),backend,j).recover(new char[0]));assertNotNull(j.pending());}
   try(var j=new IssuanceJournal(file)){assertEquals("SUCCESS",new TravelService(new CardClient(script),backend,j).recover(new char[0]).status());assertNull(j.pending());}assertTrue(script.commands.isEmpty());assertEquals(2,confirms);
  }
 }

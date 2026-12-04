@@ -17,6 +17,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test") @Transactional
 class MaintenanceIntegrationTest {
+ @Test void directCounterPhotoIsKeptOnWebOnlyAfterConfirmedReadback()throws Exception{
+  var image=new java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_RGB);var out=new java.io.ByteArrayOutputStream();javax.imageio.ImageIO.write(image,"jpg",out);byte[] bytes=out.toByteArray();
+  var o=service.prepareTerminalPhoto(new MaintenanceService.PhotoRequest(UUID.randomUUID(),handle,1,Base64.getEncoder().encodeToString(bytes)),actor,terminal,false);
+  assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM card_photos WHERE card_handle=?",Integer.class,handle));
+  service.confirm(o.id(),new MaintenanceService.Observation(o.id(),handle,"PHOTO",2,bytes.length,null,null,null,o.photoDigest()),actor,terminal);
+  assertArrayEquals(bytes,db.queryForObject("SELECT content FROM card_photos WHERE card_handle=?",byte[].class,handle));
+ }
+ @Test void terminalPhotoRejectsUnboundedDimensionsBeforeDecode()throws Exception{
+  var image=new java.awt.image.BufferedImage(97,1,java.awt.image.BufferedImage.TYPE_INT_RGB);var out=new java.io.ByteArrayOutputStream();javax.imageio.ImageIO.write(image,"jpg",out);
+  assertThrows(IssuanceFailure.class,()->service.prepareTerminalPhoto(new MaintenanceService.PhotoRequest(UUID.randomUUID(),handle,1,Base64.getEncoder().encodeToString(out.toByteArray())),actor,terminal,false));
+ }
  @Autowired JdbcTemplate db;@Autowired IssuanceService issuance;@Autowired MaintenanceService service;@Autowired MockMvc mvc;
  String handle;String terminal="MAINT-TEST";String actor="maint_staff";
  @BeforeEach void setup() {

@@ -16,19 +16,19 @@ import vn.transport.desktop.ui.*;
 /** Real JavaFX controls + real HTTP/MySQL; card uses source harness, never touches PC/SC. */
 public final class IssuanceUiSmoke extends Application implements BackgroundRunner {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private IssuancePane pane;private Stage stage;private int step;
+    private IssuancePane pane;private DeviceSessionPane sessionPane;private Stage stage;private int step;
     private IssuanceEndToEnd.SourceCard source;
     private UUID request;
     @Override public void init() throws Exception {request=UUID.fromString(new WebWorkEndToEnd.Web("http://127.0.0.1:8081").prepare("Nguyễn Giao Diện",WebWorkEndToEnd.picture(0x187d74)).path("id").asText());}
     @Override public void start(Stage stage) throws Exception {
         this.stage=stage;source=new IssuanceEndToEnd.SourceCard();CardClient client=new CardClient(source);client.connect("test");
-        pane=new IssuancePane(client,this,Path.of("integration-tests/target/ui-"+UUID.randomUUID()+".sqlite"));
-        ScrollPane scroll=new ScrollPane(pane);scroll.setFitToWidth(true);stage.setScene(new Scene(scroll,870,780));stage.show();
+        pane=new IssuancePane(client,this);sessionPane=new DeviceSessionPane(this,"http://127.0.0.1:8081",Path.of("integration-tests/target/issuance-e2e/terminal.properties"),Path.of("integration-tests/target/ui-"+UUID.randomUUID()+".sqlite"));sessionPane.onSession(s->pane.session(s==null?null:s.backend(),s==null?null:s.journal()));
+        ScrollPane scroll=new ScrollPane(new javafx.scene.layout.VBox(sessionPane,pane));scroll.setFitToWidth(true);stage.setScene(new Scene(scroll,1000,850));stage.show();
         field("issuance-server").setText("http://127.0.0.1:8081");field("issuance-user").setText("admin");
         field("issuance-credential").setText(Path.of("integration-tests/target/issuance-e2e/terminal.properties").toAbsolutePath().toString());
-        field("staff-password").setText("Test-only-password-2026");((Button)pane.lookup("#staff-login")).fire();
+        field("staff-password").setText("Test-only-password-2026");((Button)stage.getScene().lookup("#staff-login")).fire();
     }
-    private TextInputControl field(String id) {return (TextInputControl)pane.lookup("#"+id);}
+    private TextInputControl field(String id) {return (TextInputControl)stage.getScene().lookup("#"+id);}
     @Override public <T> void run(Callable<T> action,Consumer<T> done) {
         pane.setBusy(true);Task<T> task=new Task<>(){protected T call()throws Exception{return action.call();}};
         task.setOnFailed(e->fail(task.getException()));
@@ -51,7 +51,7 @@ public final class IssuanceUiSmoke extends Application implements BackgroundRunn
                 for(int y=0;y<out.getHeight();y++)for(int x=0;x<out.getWidth();x++)out.setRGB(x,y,image.getPixelReader().getArgb(x,y));
                 ImageIO.write(out,"png",Path.of("integration-tests/target/issuance-ui.png").toFile());
                 System.out.println("PASS: JavaFX staff login, issuance controls, HTTP/MySQL ACK and cleared password/PIN (source card harness)");
-                pane.close();worker.shutdownNow();stage.close();Platform.exit();
+                sessionPane.close();worker.shutdownNow();stage.close();Platform.exit();
             }
         }catch(Throwable ex){fail(ex);}
     }

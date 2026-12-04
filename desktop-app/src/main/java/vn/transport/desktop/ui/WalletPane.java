@@ -12,7 +12,7 @@ import vn.transport.desktop.persistence.IssuanceJournal;
 public final class WalletPane extends VBox {
  private final BackgroundRunner runner;private TopUpService service;private TopUpService.Readback lastRead;
  private final TextField amount=new TextField();private final PasswordField pin=new PasswordField();
- private final Label wallet=new Label("Chưa đọc ví."),message=new Label("Đăng nhập ở tab Phát hành thẻ để nạp tiền.");
+ private final Label wallet=new Label("Chưa đọc ví."),message=new Label("Đăng nhập ở phần Phiên thiết bị để nạp tiền.");
  private final Button read=new Button("Xác thực và đọc ví"),submit=new Button("Nạp tiền"),recover=new Button("Đối chiếu / tiếp tục giao dịch chờ");
  private final CardClient card;
  public WalletPane(CardClient card,BackgroundRunner runner){
@@ -35,7 +35,7 @@ public final class WalletPane extends VBox {
   lastRead=new TopUpService.Readback(result.cardHandle(),new WalletState(result.counter(),result.balanceAfter()));showWallet();
   message.setText((result.status().equals("SUCCESS")?"Đã nạp "+money(result.amount()):"Từ chối nạp: vượt trần ví, số dư giữ nguyên")+". Mã giao dịch: "+result.id()+". Backend đã nhận kết quả do quầy báo cáo.");
  }
- public void session(BackendClient backend,IssuanceJournal journal){clearSecrets();service=backend==null?null:new TopUpService(card,backend,journal);message.setText(backend==null?"Cần đăng nhập ở tab Phát hành thẻ.":"Đọc ví để bắt đầu. Nếu có giao dịch chờ, chọn đối chiếu trước khi nạp tiếp.");setBusy(false);}
+ public void session(BackendClient backend,IssuanceJournal journal){clearSecrets();service=backend==null?null:new TopUpService(card,backend,journal);message.setText(backend==null?"Cần đăng nhập ở phần Phiên thiết bị.":"Đọc ví để bắt đầu. Nếu có giao dịch chờ, chọn đối chiếu trước khi nạp tiếp.");setBusy(false);}
  public void clearSecrets(){pin.clear();lastRead=null;wallet.setText("Chưa đọc ví.");}
  public void failure(String text){clearSecrets();message.setText(text+" Giữ journal và đúng thẻ; dùng đối chiếu khi chưa rõ kết quả.");}
  public void setBusy(boolean busy){boolean ready=service!=null;pin.setDisable(busy||!ready);amount.setDisable(busy||!ready);read.setDisable(busy||!ready);submit.setDisable(busy||!ready||lastRead==null);recover.setDisable(busy||!ready);}

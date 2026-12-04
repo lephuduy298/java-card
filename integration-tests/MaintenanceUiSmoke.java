@@ -32,11 +32,13 @@ public class MaintenanceUiSmoke extends Application implements BackgroundRunner 
  public <T>void run(Callable<T> action,Consumer<T> done){pane.setBusy(true);Task<T> task=new Task<>(){protected T call()throws Exception{return action.call();}};task.setOnFailed(e->fail(task.getException()));task.setOnSucceeded(e->{try{done.accept(task.getValue());pane.setBusy(false);step++;Platform.runLater(this::next);}catch(Throwable ex){fail(ex);}});worker.execute(task);}
  private void next(){try {
   if(step==1){field("operation-request-id").setText(operation.toString());button("load-operation-request").fire();}
-  else if(step==2){if(pane.lookup("#edit-name")!=null||pane.lookup("#upload-photo")!=null)throw new AssertionError("Counter must not prepare profile/photo");field("maintenance-pin").setText("123456");button("apply-operation-request").fire();}
+  else if(step==2){if(pane.lookup("#edit-name")==null||pane.lookup("#upload-photo")==null)throw new AssertionError("Counter must support direct profile/photo");field("maintenance-pin").setText("123456");button("apply-operation-request").fire();}
   else if(step==3){field("maintenance-pin").setText("123456");field("new-pin").setText("654321");field("repeat-pin").setText("654321");button("change-pin").fire();}
   else if(step==4){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
+  else if(step==5){field("edit-name").setText("Sửa trực tiếp tại quầy");field("maintenance-pin").setText("654321");button("save-profile").fire();}
+  else if(step==6){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
   else{
-   if(!((Label)pane.lookup("#read-profile")).getText().contains("Nguyễn Giao Diện Mới")||!field("maintenance-pin").getText().isEmpty()||!field("new-pin").getText().isEmpty()||journal.pending()!=null)throw new AssertionError("UI result/secrets/journal");
+   if(!((Label)pane.lookup("#read-profile")).getText().contains("Sửa trực tiếp tại quầy")||!field("maintenance-pin").getText().isEmpty()||!field("new-pin").getText().isEmpty()||journal.pending()!=null)throw new AssertionError("UI result/secrets/journal");
    var image=stage.getScene().snapshot(null);var out=new BufferedImage((int)image.getWidth(),(int)image.getHeight(),BufferedImage.TYPE_INT_ARGB);for(int y=0;y<out.getHeight();y++)for(int x=0;x<out.getWidth();x++)out.setRGB(x,y,image.getPixelReader().getArgb(x,y));ImageIO.write(out,"png",Path.of("integration-tests/target/maintenance-ui.png").toFile());
    System.out.println("PASS: JavaFX read/edit/PIN change/new PIN read and secret clearing (source doubles, real HTTP/MySQL)");journal.close();worker.shutdownNow();stage.close();Platform.exit();
   }

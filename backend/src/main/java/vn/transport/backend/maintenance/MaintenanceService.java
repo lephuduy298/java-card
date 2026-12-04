@@ -63,6 +63,15 @@ public class MaintenanceService {
   db.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'CARD_OPERATION_RESERVED','SUCCESS')",actor);return byId(r.id(),false);
  }
  public record PhotoRequest(UUID id,String cardHandle,Integer expectedRevision,String photoBase64) { }
+ @Transactional public Operation prepareTerminalPhoto(PhotoRequest r,String actor,String terminal,boolean admin){
+  byte[] bytes;String digest;
+  try{if(r.photoBase64()==null||r.photoBase64().length()>2800)throw new IllegalArgumentException();bytes=Base64.getDecoder().decode(r.photoBase64());if(bytes.length<1||bytes.length>2048)throw new IllegalArgumentException();
+   try(var in=javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(bytes))){var readers=javax.imageio.ImageIO.getImageReaders(in);if(!readers.hasNext())throw new IllegalArgumentException();var reader=readers.next();try{reader.setInput(in);if(!reader.getFormatName().equalsIgnoreCase("JPEG")||reader.getWidth(0)>96||reader.getHeight(0)>96||reader.read(0)==null)throw new IllegalArgumentException();}finally{reader.dispose();}}
+   digest=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+  catch(Exception e){throw fail(400,"Ảnh đã chuẩn hóa phải hợp lệ và tối đa 2048 byte.");}
+  var o=reserve(new Request(r.id(),r.cardHandle(),"PHOTO",r.expectedRevision(),null,null,null,bytes.length,digest),actor,terminal,admin,false);
+  if(!o.status().equals("CONFIRMED")&&db.queryForObject("SELECT COUNT(*) FROM operation_request_photos WHERE operation_id=?",Integer.class,o.id().toString())==0)photos.saveOperation(o.id(),bytes);return o;
+ }
  @Transactional public Operation preparePhoto(PhotoRequest r,String actor,boolean admin) {
   var p=photos.prepare(r.photoBase64());
   var o=reserve(new Request(r.id(),r.cardHandle(),"PHOTO",r.expectedRevision(),null,null,null,p.content().length,p.digest()),actor,null,admin,true);

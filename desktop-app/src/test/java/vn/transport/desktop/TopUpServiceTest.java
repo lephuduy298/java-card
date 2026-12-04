@@ -13,6 +13,21 @@ import vn.transport.desktop.card.client.*;
 import vn.transport.desktop.persistence.IssuanceJournal;
 
 class TopUpServiceTest {
+ @Test void repeatedWebRequestReturnsSettledIntentWithoutTouchingCard()throws Exception{
+  UUID id=UUID.randomUUID();intent=new HashMap<>(Map.of("id",id.toString(),"cardHandle",handle,"expectedCounter",0,"balanceBefore",0,"amount",50000,"status","SUCCESS","createdBy","staff","terminalId","TEST-COUNTER","counter",1,"balanceAfter",50000));
+  var script=new CardClientTest.Script();try(var j=new IssuanceJournal(temporary.resolve("web.sqlite"))){
+   var s=new TopUpService(new CardClient(script),backend,j);assertEquals("SUCCESS",s.submit(id,handle,50000,new char[0]).status());
+   assertThrows(IllegalStateException.class,()->s.submit(id,handle,50001,new char[0]));assertTrue(script.commands.isEmpty());assertNull(j.pending());
+  }
+ }
+ @Test void pendingRemoteWithoutJournalNeverWritesAgain()throws Exception{
+  UUID id=UUID.randomUUID();intent=new HashMap<>(Map.of("id",id.toString(),"cardHandle",handle,"expectedCounter",0,"balanceBefore",0,"amount",50000,"status","UNKNOWN","createdBy","staff","terminalId","TEST-COUNTER"));
+  var script=new CardClientTest.Script();try(var j=new IssuanceJournal(temporary.resolve("missing.sqlite"))){assertThrows(IllegalStateException.class,()->new TopUpService(new CardClient(script),backend,j).submit(id,handle,50000,"123456".toCharArray()));assertTrue(script.commands.isEmpty());assertNull(j.pending());}
+ }
+ @Test void preparingRestartCannotReserveAtAnotherTerminal()throws Exception{
+  Path file=temporary.resolve("other-terminal.sqlite");UUID id=UUID.randomUUID();try(var j=new IssuanceJournal(file)){j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor(),"QUAY-ORIGINAL");}
+  var script=new CardClientTest.Script();try(var j=new IssuanceJournal(file)){assertThrows(IllegalStateException.class,()->new TopUpService(new CardClient(script),backend,j).recover("123456".toCharArray()));assertEquals("PREPARING",j.pending().state());assertNull(intent);assertTrue(script.commands.isEmpty());}
+ }
  @TempDir Path temporary;HttpServer server;BackendClient backend;final ObjectMapper json=new ObjectMapper();
  String handle="a".repeat(32);Map<String,Object> intent;boolean loseAck,loseReserve,rejectReserve;int confirms;
  @BeforeEach void setup() throws Exception {
@@ -55,7 +70,7 @@ class TopUpServiceTest {
   loseAck=true;var file=temporary.resolve("journal.sqlite");var script=new CardClientTest.Script();var card=new CardClient(script);
   UUID id=UUID.randomUUID();
   try(var j=new IssuanceJournal(file)){
-   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
+   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor(),backend.terminalId());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
    intent=new HashMap<>(Map.of("id",id.toString(),"cardHandle",handle,"expectedCounter",0,"balanceBefore",0,"amount",50000,"status","PENDING","createdBy","staff","terminalId","TEST-COUNTER"));
    j.saveTopUpReceipt(id,json.writeValueAsString(new vn.transport.desktop.model.TopUpReceipt(id,1,50000,0,50000,"SUCCESS")));
    assertThrows(BackendClient.Failure.class,()->new TopUpService(card,backend,j).recover(new char[0]));assertNotNull(j.pending());
@@ -65,7 +80,7 @@ class TopUpServiceTest {
  }
  @Test void wrongCardIsRejectedBeforePinOrWriteAndPreservesJournal() throws Exception {
   UUID id=UUID.randomUUID();var script=new CardClientTest.Script(identity("b".repeat(32)));
-  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
+  try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor(),backend.terminalId());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
    intent=new HashMap<>(Map.of("id",id.toString(),"cardHandle",handle,"expectedCounter",0,"balanceBefore",0,"amount",50000,"status","PENDING","createdBy","staff","terminalId","TEST-COUNTER"));
    assertThrows(IllegalStateException.class,()->new TopUpService(new CardClient(script),backend,j).recover("123456".toCharArray()));assertNotNull(j.pending());
   }
@@ -74,7 +89,7 @@ class TopUpServiceTest {
  @Test void preparingIntentCanBeResumedWithSameIdBeforeAnyWrite() throws Exception {
   UUID id=UUID.randomUUID();var script=new CardClientTest.Script(identity(handle),"020105079000","9000","0000000000009000",receipt(id),"9000");
   try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){
-   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor());
+   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor(),backend.terminalId());
    assertEquals("SUCCESS",new TopUpService(new CardClient(script),backend,j).recover("123456".toCharArray()).status());
    assertEquals(id.toString(),intent.get("id"));assertNull(j.pending());
   }
@@ -83,7 +98,7 @@ class TopUpServiceTest {
  @Test void absentReceiptAfterWriteNeverCausesAnotherTopUp() throws Exception {
   UUID id=UUID.randomUUID();var script=new CardClientTest.Script(identity(handle),"020105079000","9000","6A88","9000");
   try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){
-   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
+   j.startTopUp(id,handle,0,0,50000,backend.base(),backend.actor(),backend.terminalId());j.state(id,"RESERVED");j.state(id,"WRITE_STARTED");
    intent=new HashMap<>(Map.of("id",id.toString(),"cardHandle",handle,"expectedCounter",0,"balanceBefore",0,"amount",50000,"status","UNKNOWN","createdBy","staff","terminalId","TEST-COUNTER"));
    assertThrows(CardError.class,()->new TopUpService(new CardClient(script),backend,j).recover("123456".toCharArray()));assertNotNull(j.pending());
   }
@@ -101,7 +116,7 @@ class TopUpServiceTest {
   rejectReserve=true;var script=new CardClientTest.Script(identity(handle),"020105079000","9000","0000000000009000","9000");
   try(var j=new IssuanceJournal(temporary.resolve("journal.sqlite"))){
    assertThrows(BackendClient.Failure.class,()->new TopUpService(new CardClient(script),backend,j).submit(handle,50000,"123456".toCharArray()));
-   assertNull(j.pending());j.start("another-operation",backend.base(),backend.actor());
+   assertNull(j.pending());j.start("another-operation",backend.base(),backend.actor(),backend.terminalId());
   }
   assertEquals(0,script.commands.stream().filter(c->c.getINS()==0x61).count());
  }

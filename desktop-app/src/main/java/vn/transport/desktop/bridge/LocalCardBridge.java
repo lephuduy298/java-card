@@ -6,7 +6,7 @@ import java.net.*;
 import java.io.*;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
+
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -14,50 +14,58 @@ import vn.transport.desktop.application.*;
 import vn.transport.desktop.persistence.IssuanceJournal;
 import vn.transport.desktop.card.client.*;
 
-/** Loopback-only issuance API. Pairing and scoped backend delegation are both mandatory. */
+/** Same-machine demo API. Exact Origin/Host and scoped backend delegation are mandatory. */
 public final class LocalCardBridge implements AutoCloseable {
  private final HttpServer server;private final ExecutorService workers=Executors.newFixedThreadPool(4);
- private final CardTaskQueue queue;private final boolean ownsQueue;private final CardClient card;private final Path credentials,journalFile;
- private final String backend,token,terminal;private final Set<String> origins;
+ private final CardTaskQueue queue;private final boolean ownsQueue;private final CardClient card;private final Path journalFile;private final BackendClient.TerminalCredential credentialSnapshot;
+ private final String backend,terminal;private final Set<String> origins;
  private final ObjectMapper json=new ObjectMapper().registerModule(new JavaTimeModule()).enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
  public record Write(UUID issuanceId,String grant,String reader,char[] pin,String mode) { }
- public LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,String pairingToken,Set<String> origins)throws Exception {
-  this(port,backend,credentials,journalFile,card,pairingToken,origins,new CardTaskQueue(),true);
+ public record TopUp(UUID requestId,String grant,String reader,String cardHandle,int amount,char[] pin,String mode) { }
+ private static final class TopUpFailure extends Exception{final boolean safeToSubmit;TopUpFailure(String message,boolean safe){super(message);safeToSubmit=safe;}}
+ public LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,Set<String> origins)throws Exception {
+  this(port,backend,credentials,journalFile,card,origins,new CardTaskQueue(),true);
  }
- public LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,String pairingToken,Set<String> origins,CardTaskQueue queue)throws Exception {
-  this(port,backend,credentials,journalFile,card,pairingToken,origins,queue,false);
+ public LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,Set<String> origins,CardTaskQueue queue)throws Exception {
+  this(port,backend,credentials,journalFile,card,origins,queue,false);
  }
- private LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,String pairingToken,Set<String> origins,CardTaskQueue queue,boolean ownsQueue)throws Exception {
-  if(pairingToken==null||!pairingToken.matches("[a-f0-9]{64}")||origins.isEmpty())throw new IllegalArgumentException("Cấu hình kết nối không hợp lệ.");
-  this.backend=backend;this.credentials=credentials;this.journalFile=journalFile;this.card=card;token=pairingToken;this.origins=Set.copyOf(origins);this.queue=queue;this.ownsQueue=ownsQueue;
-  terminal=new BackendClient(backend,credentials).terminalId();
+ private LocalCardBridge(int port,String backend,Path credentials,Path journalFile,CardClient card,Set<String> origins,CardTaskQueue queue,boolean ownsQueue)throws Exception {
+  if(origins.isEmpty())throw new IllegalArgumentException("Cấu hình kết nối không hợp lệ.");
+  this.backend=backend;this.credentialSnapshot=BackendClient.readCredential(credentials);this.journalFile=journalFile;this.card=card;this.origins=Set.copyOf(origins);this.queue=queue;this.ownsQueue=ownsQueue;
+  terminal=new BackendClient(backend,credentialSnapshot).terminalId();
   server=HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),port),0);server.setExecutor(workers);server.createContext("/",this::handle);server.start();
  }
  public int port(){return server.getAddress().getPort();}
  private void handle(HttpExchange x)throws IOException {
-  Write request=null;byte[] input=null;
+  Write request=null;TopUp topUp=null;byte[] input=null;
   try {
    String host=x.getRequestHeaders().getFirst("Host"),origin=x.getRequestHeaders().getFirst("Origin");
    if(!Set.of("127.0.0.1:"+port(),"localhost:"+port()).contains(Objects.toString(host,""))||!origins.contains(Objects.toString(origin,""))){reply(x,403,Map.of("message","Nguồn kết nối không được cho phép."));return;}
    x.getResponseHeaders().set("Access-Control-Allow-Origin",origin);x.getResponseHeaders().set("Vary","Origin");
-   String path=x.getRequestURI().getPath();if(x.getRequestURI().getRawQuery()!=null||!Set.of("/bridge/status","/bridge/issue").contains(path)){reply(x,404,Map.of("message","Không có chức năng này."));return;}
+   String path=x.getRequestURI().getPath();if(x.getRequestURI().getRawQuery()!=null||!Set.of("/bridge/status","/bridge/issue","/bridge/top-up").contains(path)){reply(x,404,Map.of("message","Không có chức năng này."));return;}
    if(x.getRequestMethod().equals("OPTIONS")) {
     String requested=x.getRequestHeaders().getFirst("Access-Control-Request-Method");if(!Set.of("GET","POST").contains(Objects.toString(requested,""))){reply(x,403,Map.of("message","Phương thức không được phép."));return;}
     String headers=Objects.toString(x.getRequestHeaders().getFirst("Access-Control-Request-Headers"),"").toLowerCase(Locale.ROOT);
     for(String h:headers.split(","))if(!h.isBlank()&&!Set.of("authorization","content-type").contains(h.trim())){reply(x,403,Map.of("message","Header không được phép."));return;}
     x.getResponseHeaders().set("Access-Control-Allow-Methods","GET, POST");x.getResponseHeaders().set("Access-Control-Allow-Headers","Authorization, Content-Type");x.getResponseHeaders().set("Access-Control-Allow-Private-Network","true");reply(x,204,null);return;
    }
-   String supplied=x.getRequestHeaders().getFirst("Authorization");
-   if(supplied==null||!MessageDigest.isEqual(("Bearer "+token).getBytes(StandardCharsets.US_ASCII),supplied.getBytes(StandardCharsets.US_ASCII))){reply(x,401,Map.of("message","Mã kết nối không đúng hoặc dịch vụ đã khởi động lại."));return;}
    if(path.equals("/bridge/status")&&x.getRequestMethod().equals("GET")) {
     var lease=queue.reserve("WEB_STATUS");
     if(lease==null){reply(x,200,Map.of("terminalId",terminal,"backend",backend,"busy",true,"readers",List.of()));return;}
-    var readers=await(queue.submit(lease,card::readers));
-    reply(x,200,Map.of("terminalId",terminal,"backend",backend,"busy",false,"readers",readers));return;
+    var result=await(queue.submit(lease,()->{Map<String,Object> st=new LinkedHashMap<>(Map.of("terminalId",terminal,"backend",backend,"busy",false));try{st.put("readers",card.readers());}catch(CardError e){st.put("readers",List.of());st.put("readerError","PC/SC chưa sẵn sàng. Vẫn có thể gửi lại kết quả đã lưu.");}return st;}));
+    reply(x,200,result);return;
    }
-   if(!path.equals("/bridge/issue")||!x.getRequestMethod().equals("POST")){reply(x,405,Map.of("message","Phương thức không được phép."));return;}
+   if(!Set.of("/bridge/issue","/bridge/top-up").contains(path)||!x.getRequestMethod().equals("POST")){reply(x,405,Map.of("message","Phương thức không được phép."));return;}
    if(!Objects.toString(x.getRequestHeaders().getFirst("Content-Type"),"").toLowerCase(Locale.ROOT).startsWith("application/json")){reply(x,415,Map.of("message","Cần dữ liệu JSON."));return;}
    input=x.getRequestBody().readNBytes(4097);if(input.length>4096){reply(x,413,Map.of("message","Yêu cầu quá lớn."));return;}
+   if(path.equals("/bridge/top-up")){
+    try{topUp=json.readValue(input,TopUp.class);if(topUp.requestId()==null||topUp.grant()==null||!topUp.grant().matches("[a-f0-9]{64}")||topUp.cardHandle()==null||!topUp.cardHandle().matches("[a-f0-9]{32}")||topUp.amount()<1||topUp.amount()>5_000_000||topUp.reader()==null||topUp.reader().length()>256||!Set.of("SUBMIT","RECOVER").contains(Objects.toString(topUp.mode(),""))||topUp.pin()==null||(topUp.pin().length!=0&&topUp.pin().length!=6))throw new IllegalArgumentException();}
+    catch(Exception ex){reply(x,400,Map.of("message","Kiểm tra mã giao dịch, số tiền, đầu đọc và PIN."));return;}
+    var lease=queue.reserve("WEB");if(lease==null){reply(x,409,Map.of("message","Đầu đọc đang xử lý. Vui lòng chờ.","needsReconcile",true,"safeToSubmit",topUp.mode().equals("SUBMIT")));return;}
+    TopUp task=new TopUp(topUp.requestId(),topUp.grant(),topUp.reader(),topUp.cardHandle(),topUp.amount(),topUp.pin().clone(),topUp.mode());
+    try{reply(x,200,await(queue.submit(lease,()->{try{return topUpCard(task);}finally{Arrays.fill(task.pin(),'\0');try{card.disconnect();}catch(Exception ignored){}}})));}
+    catch(RuntimeException ex){Arrays.fill(task.pin(),'\0');lease.close();throw ex;}return;
+   }
    try{request=json.readValue(input,Write.class);validate(request);}catch(Exception ex){reply(x,400,Map.of("message","Kiểm tra mã phiếu, đầu đọc và PIN 6 chữ số."));return;}
    var lease=queue.reserve("WEB");if(lease==null){reply(x,409,Map.of("message","Đầu đọc đang xử lý. Chờ thao tác hiện tại kết thúc."));return;}
    Write task=new Write(request.issuanceId(),request.grant(),request.reader(),request.pin().clone(),request.mode());
@@ -65,21 +73,46 @@ public final class LocalCardBridge implements AutoCloseable {
    try{future=queue.submit(lease,()->{try{return writeCard(task);}finally{Arrays.fill(task.pin(),'\0');try{card.disconnect();}catch(Exception ignored){}}});}
    catch(RuntimeException ex){Arrays.fill(task.pin(),'\0');throw ex;}
    reply(x,200,await(future));
-  }catch(BackendClient.Failure e){reply(x,e.status()>=500?502:e.status(),Map.of("message",e.getMessage(),"needsReconcile",true));}
+  }catch(TopUpFailure e){reply(x,409,Map.of("message",e.getMessage(),"needsReconcile",!e.safeToSubmit,"safeToSubmit",e.safeToSubmit));}
+   catch(BackendClient.Failure e){reply(x,e.status()>=500?502:e.status(),Map.of("message",e.getMessage(),"needsReconcile",true));}
    catch(CardError e){reply(x,409,Map.of("message",e.getMessage(),"needsReconcile",true));}
    catch(IllegalStateException e){reply(x,409,Map.of("message",e.getMessage(),"needsReconcile",true));}
    catch(Exception e){reply(x,500,Map.of("message","Không hoàn tất ghi thẻ. Giữ thẻ gốc và đối chiếu; không phát hành lại.","needsReconcile",true));}
   finally {
-   if(request!=null&&request.pin()!=null)Arrays.fill(request.pin(),'\0');if(input!=null)Arrays.fill(input,(byte)0);
+   if(request!=null&&request.pin()!=null)Arrays.fill(request.pin(),'\0');if(topUp!=null&&topUp.pin()!=null)Arrays.fill(topUp.pin(),'\0');if(input!=null)Arrays.fill(input,(byte)0);
    x.close();
   }
  }
  private <T> T await(Future<T> future)throws Exception {
   try{return future.get();}catch(ExecutionException ex){if(ex.getCause() instanceof Exception cause)throw cause;throw new IllegalStateException("Không xử lý được yêu cầu thẻ.");}
  }
+ private Map<String,Object> topUpCard(TopUp r)throws Exception{
+  BackendClient api=new BackendClient(backend,credentialSnapshot);BackendClient.TopUpBridgeAuthorization auth;
+  try{auth=api.authorizeTopUpBridge(r.grant(),r.requestId());if(!r.cardHandle().equals(auth.cardHandle())||r.amount()!=auth.amount())throw new IllegalStateException("Quyền nạp không khớp thẻ/số tiền.");}
+  catch(Exception e){throw new TopUpFailure(e.getMessage(),r.mode().equals("SUBMIT"));}
+  try(var journal=new IssuanceJournal(journalFile)){
+   try{
+   var p=journal.pending();if(p!=null&&!p.requestId().equals(r.requestId()))throw new IllegalStateException("Có thao tác khác đang chờ trên máy.");
+   var local=journal.topUp(r.requestId());boolean httpOnly=local!=null&&local.receipt()!=null;
+   if(p==null){try{var old=api.topUp(r.requestId());if(Set.of("SUCCESS","REJECTED").contains(old.status()))httpOnly=true;}catch(BackendClient.Failure e){if(e.status()!=404)throw e;}}
+   if(!httpOnly){
+    if("RECOVER".equals(r.mode())&&p==null)throw new IllegalStateException("Chưa có journal để đối chiếu. Không tự nạp lại.");
+    if(!card.readers().contains(r.reader()))throw new IllegalStateException("Chọn đúng đầu đọc đang có thẻ.");card.connect(r.reader());
+   }
+   var result=new TopUpService(card,api,journal).submit(r.requestId(),r.cardHandle(),r.amount(),r.pin().clone());
+   return Map.of("id",result.id(),"status",result.status(),"amount",result.amount(),"balanceAfter",result.balanceAfter(),"counter",result.counter(),"message",result.status().equals("SUCCESS")?"Đã nạp tiền và xác nhận với máy chủ.":"Vượt trần ví; không cộng tiền.","needsReconcile",false);
+   }catch(Exception e){
+    boolean safe=false;var pending=journal.pending();
+    if(r.mode().equals("SUBMIT")&&(pending==null||(pending.requestId().equals(r.requestId())&&pending.state().equals("PREPARING")))){
+     try{api.topUp(r.requestId());}catch(BackendClient.Failure lookup){safe=lookup.status()==404;}catch(Exception ignored){}
+    }
+    throw new TopUpFailure(e.getMessage(),safe);
+   }
+  }
+ }
  private Map<String,Object> writeCard(Write request)throws Exception {
    if(!card.readers().contains(request.reader()))throw new IllegalStateException("Đầu đọc đã thay đổi; tìm lại đầu đọc.");
-   BackendClient api=new BackendClient(backend,credentials);Issuance expected=api.authorizeBridge(request.grant(),request.issuanceId());
+   BackendClient api=new BackendClient(backend,credentialSnapshot);Issuance expected=api.authorizeBridge(request.grant(),request.issuanceId());
    try(var journal=new IssuanceJournal(journalFile)) {
     card.connect(request.reader());Issuance result;
     if(request.mode().equals("RECOVER")) {

@@ -3,6 +3,7 @@ import {HttpClient} from '@angular/common/http';
 import {DatePipe} from '@angular/common';
 import {firstValueFrom} from 'rxjs';
 import {errorMessage} from './auth';
+import {WebTopUpComponent} from './web-top-up';
 
 interface WalletSnapshot {counter:number;balance:number;observedAt:string;}
 interface WalletTransaction {
@@ -12,16 +13,17 @@ interface WalletTransaction {
 }
 interface WalletHistory {snapshot:WalletSnapshot|null;transactions:WalletTransaction[];masked?:boolean;}
 
-@Component({selector:'app-card-wallet',imports:[DatePipe],template:`
+@Component({selector:'app-card-wallet',imports:[DatePipe,WebTopUpComponent],template:`
 <section class="panel maintenance-panel" aria-label="Ví và lịch sử nạp tiền">
  <div class="panel-heading"><h2>Ví và lịch sử nạp tiền</h2><button class="button-secondary" (click)="load()" [disabled]="loading()">Làm mới ví</button></div>
+ <app-web-top-up [handle]="handle()" (confirmed)="load()" />
  @if(error()){<p class="error-message" role="alert">{{error()}}</p>}
  @else if(loading()){<p class="muted">Đang tải ví…</p>}
  @else if(masked()){<p class="muted">Ví và lịch sử giao dịch được ẩn theo quyền tài khoản.</p>}
  @else{
   @if(snapshot();as s){<dl class="card-detail"><div><dt>Số dư snapshot đã xác nhận</dt><dd>{{money(s.balance)}}</dd></div><div><dt>Thời điểm snapshot</dt><dd>{{s.observedAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'}}</dd></div><div><dt>Bộ đếm giao dịch</dt><dd>{{s.counter}}</dd></div></dl>}
   @else{<p class="muted">Chưa có snapshot ví đã xác nhận.</p>}
-  <p class="muted">Snapshot do quầy báo cáo, không phải số dư trực tiếp trên thẻ. Chỉ nạp tiền tại ứng dụng JavaFX.</p>
+  <p class="muted">Snapshot do quầy báo cáo, không phải số dư trực tiếp trên thẻ.</p>
   <h3>Giao dịch nạp tiền gần đây</h3>
   <div class="table-scroll"><table><thead><tr><th>Thời điểm tạo</th><th>Số tiền nạp</th><th>Trạng thái</th><th>Số dư trước</th><th>Số dư sau</th><th>Bộ đếm</th><th>Thời điểm xác nhận</th><th>Mã giao dịch</th></tr></thead><tbody>
    @for(t of transactions();track t.id){<tr><td>{{t.createdAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'}}</td><td>{{money(t.amount)}}</td><td>{{statusLabel(t.status)}}</td><td>{{money(t.balanceBefore)}}</td><td>{{t.balanceAfter===null?'Chưa xác nhận':money(t.balanceAfter)}}</td><td>{{t.counter===null?'Chưa xác nhận':t.counter}}</td><td>{{t.confirmedAt?(t.confirmedAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'):'Chưa xác nhận'}}</td><td class="technical-value">{{t.id}}</td></tr>}

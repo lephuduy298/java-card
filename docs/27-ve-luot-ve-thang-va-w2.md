@@ -1,5 +1,7 @@
 # Kiểm tra trọn luồng 1–6: phát hành, ví, vé và quản trị
 
+**Cập nhật giao diện 04/12/2026:** dùng [kịch bản demo28](28-demo-web-javafx-jcide.md). Bridge tự kết nối, web nạp được tiền; JavaFX có phiên thiết bị chung và ba tab vai trò. Các hướng dẫn đăng nhập trong tab Phát hành thẻ bên dưới thuộc giao diện cũ.
+
 Cập nhật 02/12/2026. Đã bổ sung mốc4 vé lượt, mốc5 vé tháng và các màn hình W2: giao dịch, báo cáo, đối chiếu, danh mục, audit, tài khoản, thiết bị và trạng thái quản lý. Giai đoạn này dùng dữ liệu giả, chưa AES/chữ ký; mọi kết quả tài chính vẫn TERMINAL_REPORTED.
 
 ## Chuẩn bị một lần

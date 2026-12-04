@@ -20,17 +20,25 @@ public final class BackendClient {
     private final URI base;
     private final String terminalId,key;
     private String csrf="",actor="",bridgeGrant="";
-    public BackendClient(String url,Path credentialFile) throws Exception {
+    public record TerminalCredential(String terminalId,String key){@Override public String toString(){return terminalId+" [credential]";}}
+    public static TerminalCredential readCredential(Path credentialFile)throws Exception{Properties p=new Properties();try(var in=Files.newInputStream(credentialFile)){p.load(in);}String id=p.getProperty("terminal.id"),key=p.getProperty("terminal.key");if(id==null||key==null)throw new IllegalArgumentException("Thiếu credential thiết bị.");return new TerminalCredential(id,key);}
+    public BackendClient(String url,Path credentialFile) throws Exception {this(url,readCredential(credentialFile));}
+    public BackendClient(String url,TerminalCredential credential) throws Exception {
         base=URI.create(url.replaceAll("/+$",""));
         if(base.getHost()==null||base.getUserInfo()!=null||base.getQuery()!=null||base.getFragment()!=null||!Set.of("","/").contains(base.getPath())
             ||!("https".equals(base.getScheme())||("http".equals(base.getScheme())&&Set.of("127.0.0.1","localhost").contains(base.getHost())))) throw new IllegalArgumentException("Backend phải là địa chỉ localhost hoặc HTTPS hợp lệ.");
-        Properties p=new Properties(); try(var in=Files.newInputStream(credentialFile)) { p.load(in); }
-        terminalId=p.getProperty("terminal.id"); key=p.getProperty("terminal.key");
+        terminalId=credential.terminalId(); key=credential.key();
         if(terminalId==null||key==null) throw new IllegalArgumentException("Thiếu credential quầy. Chạy backend mới trước.");
     }
     public String base() { return base.toString(); }
     public String actor() { return actor; }
     public String terminalId(){return terminalId;}
+    public record TopUpBridgeAuthorization(UUID requestId,String actor,String terminalId,String cardHandle,int amount){}
+    public TopUpBridgeAuthorization authorizeTopUpBridge(String grant,UUID requestId)throws Exception{
+        if(grant==null||!grant.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Quyền nạp tiền không hợp lệ.");
+        bridgeGrant=grant;var result=json.treeToValue(send("GET","/api/v1/terminal/bridge/top-up-authorizations/"+requestId,null,true),TopUpBridgeAuthorization.class);
+        if(!requestId.equals(result.requestId())||!terminalId.equals(result.terminalId()))throw new IllegalStateException("Quyền nạp tiền không khớp.");actor=result.actor();return result;
+    }
     public Issuance authorizeBridge(String grant,UUID issuance) throws Exception {
         if(grant==null||!grant.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Quyền kết nối không hợp lệ.");
         bridgeGrant=grant;Issuance i=previewIssuance(issuance);actor=i.createdBy();return i;
@@ -59,6 +67,7 @@ public final class BackendClient {
     public void uncertain(Issuance i) { try { send("POST","/api/v1/terminal/issuances/"+i.id()+"/uncertain",Map.of(),true); } catch(Exception ignored) { } }
     public JsonNode maintenance(String handle) throws Exception { return send("GET","/api/v1/cards/by-handle/"+handle+"/maintenance",null,false); }
     public CardOperation reserveOperation(Map<String,Object> request) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations",request,true),CardOperation.class); }
+    public CardOperation reservePhoto(UUID id,String handle,int revision,byte[] photo)throws Exception{return json.treeToValue(send("POST","/api/v1/terminal/card-photo-requests",Map.of("id",id,"cardHandle",handle,"expectedRevision",revision,"photoBase64",Base64.getEncoder().encodeToString(photo)),true),CardOperation.class);}
     public CardOperation operation(UUID id) throws Exception { return json.treeToValue(send("GET","/api/v1/terminal/card-operations/"+id,null,true),CardOperation.class); }
     public CardOperation claimOperation(UUID id) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/claim",Map.of(),true),CardOperation.class); }
     public CardOperation confirmOperation(UUID id,Map<String,Object> observed) throws Exception { return json.treeToValue(send("POST","/api/v1/terminal/card-operations/"+id+"/confirm",observed,true),CardOperation.class); }

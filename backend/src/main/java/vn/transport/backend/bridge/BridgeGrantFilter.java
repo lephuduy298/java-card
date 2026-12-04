@@ -22,7 +22,7 @@ public class BridgeGrantFilter extends OncePerRequestFilter {
    if(!TerminalCredentialFilter.validKey(db,terminal,r.getHeader("X-Terminal-Key")))throw new IssuanceFailure(403,"BRIDGE_GRANT_DENIED","Credential quầy không hợp lệ.");
    grant=grants.check(r.getHeader("X-Bridge-Grant"),terminal,r.getMethod(),r.getRequestURI());
   }catch(RuntimeException ex){response.setStatus(403);response.setContentType("application/json;charset=UTF-8");json.writeValue(response.getOutputStream(),new ApiError("BRIDGE_GRANT_DENIED","Quyền kết nối hết hạn hoặc sai phiên/phiếu/quầy."));return;}
-  var previous=SecurityContextHolder.getContext();var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(new UsernamePasswordAuthenticationToken(grant.actor(),null,List.of(new SimpleGrantedAuthority("ROLE_OPERATOR"))));SecurityContextHolder.setContext(context);r.setAttribute("bridgeGrant",grant);
+  var previous=SecurityContextHolder.getContext();var context=SecurityContextHolder.createEmptyContext();context.setAuthentication(new UsernamePasswordAuthenticationToken(grant.actor(),null,List.of(new SimpleGrantedAuthority(grant.admin()?"ROLE_ADMIN":"ROLE_OPERATOR"))));SecurityContextHolder.setContext(context);r.setAttribute("bridgeGrant",grant);
   try{chain.doFilter(r,response);}finally{SecurityContextHolder.setContext(previous);}
  }
 }

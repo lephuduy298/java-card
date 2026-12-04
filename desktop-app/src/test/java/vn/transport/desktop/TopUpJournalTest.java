@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TopUpJournalTest {
  @TempDir Path temporary;
+ @Test void terminalBindingSurvivesPreparingRestart()throws Exception{
+  Path file=temporary.resolve("terminal.sqlite");UUID id=UUID.randomUUID();try(var j=new IssuanceJournal(file)){j.startTopUp(id,"a".repeat(32),0,0,100,"server","staff","QUAY-A");}
+  try(var j=new IssuanceJournal(file)){assertEquals("QUAY-A",j.pending().terminalId());assertThrows(IllegalStateException.class,()->j.requireTerminal("QUAY-B"));j.requireTerminal("QUAY-A");}
+ }
  @Test void intentAndOutboxSurviveRestartAndBlockOtherWrites() throws Exception {
   var file=temporary.resolve("journal.sqlite");var id=UUID.randomUUID();
   try(var j=new IssuanceJournal(file)) {

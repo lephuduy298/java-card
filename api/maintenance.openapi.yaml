@@ -6,13 +6,36 @@ info:
   description: >-
     G2 development, TERMINAL_REPORTED. Uses session/CSRF from foundation.openapi.yaml.
     All terminal paths additionally require X-Terminal-Id and X-Terminal-Key.
-    PIN, hashes derived from PIN, photo bytes and APDU payloads are never accepted.
+    PIN, hashes derived from PIN and raw APDU payloads are never accepted.
+    Prepared JPEG bytes are accepted only by the dedicated terminal photo-request endpoint.
     One pending operation per card. Original issuance evidence remains immutable.
 servers:
   - url: http://127.0.0.1:8080
 security:
   - staffSession: []
 paths:
+  /api/v1/terminal/card-photo-requests:
+    post:
+      summary: Stage an exact prepared counter JPEG for card write and later confirmed web photo
+      description: Requires staff session/CSRF and QUAY device credential; preserves bytes for digest matching.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, cardHandle, expectedRevision, photoBase64]
+              properties:
+                id: {type: string, format: uuid}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                expectedRevision: {type: integer, minimum: 1}
+                photoBase64: {type: string, maxLength: 2800, description: JPEG at most96x96 and2048 decoded bytes}
+      responses:
+        '200': {description: Pending or previously confirmed operation; current web photo changes only on confirm}
+        '400': {description: Invalid image, dimensions or fields}
+        '403': {description: Wrong scope or terminal role}
+        '409': {description: Stale revision or another pending operation}
   /api/v1/cards/by-handle/{handle}/maintenance:
     parameters:
       - {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}

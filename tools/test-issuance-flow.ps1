@@ -30,7 +30,7 @@ try {
     if($Ui){
         $fx=@('base','graphics','controls')|ForEach-Object{(Resolve-Path ".m2/org/openjfx/javafx-$_/21.0.2/javafx-$_-21.0.2-win.jar").Path}
         $fxPath=$fx -join ';'
-        & javac --module-path $fxPath --add-modules javafx.controls -encoding UTF-8 -cp $classpath -d $classes integration-tests/IssuanceUiSmoke.java integration-tests/MaintenanceUiSmoke.java integration-tests/UnifiedDesktopUiSmoke.java integration-tests/WalletUiSmoke.java integration-tests/TravelUiSmoke.java
+        & javac --module-path $fxPath --add-modules javafx.controls -encoding UTF-8 -cp $classpath -d $classes integration-tests/IssuanceUiSmoke.java integration-tests/MaintenanceUiSmoke.java integration-tests/UnifiedDesktopUiSmoke.java integration-tests/DeviceRolesUiSmoke.java integration-tests/WalletUiSmoke.java integration-tests/TravelUiSmoke.java
         if($LASTEXITCODE -ne 0){throw 'JavaFX issuance harness compilation failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath IssuanceUiSmoke
         if($LASTEXITCODE -ne 0){throw 'JavaFX issuance harness failed.'}
@@ -38,6 +38,8 @@ try {
         if($LASTEXITCODE -ne 0){throw 'JavaFX maintenance harness failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath UnifiedDesktopUiSmoke
         if($LASTEXITCODE -ne 0){throw 'Unified desktop harness failed.'}
+        & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath DeviceRolesUiSmoke
+        if($LASTEXITCODE -ne 0){throw 'Device role UI harness failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath WalletUiSmoke
         if($LASTEXITCODE -ne 0){throw 'Wallet desktop harness failed.'}
         & java '-Djavafx.cachedir=integration-tests/target/javafx-cache' --module-path $fxPath --add-modules javafx.controls -cp $classpath TravelUiSmoke
