@@ -1,8 +1,10 @@
 # Triển khai thẻ vé giao thông công cộng bằng Java Card
 
-## Luồng demo hiện tại — 04/12/2026
+## Luồng demo hiện tại — 21/12/2026
 
-Website phát hành và nạp tiền qua bridge tự chạy cùng `DesktopLauncher`, không còn mã pairing hoặc tab Kết nối web. JavaFX có phần kết nối/đăng nhập thiết bị dùng chung và ba tab Quầy dịch vụ / Trạm xe buýt / Trạm tàu điện; quầy sửa hồ sơ/ảnh trực tiếp sau khi đọc thẻ bằng PIN. Giữ một lần quét xác nhận lượt đi và giao thức applet hiện có. Xem [hướng dẫn demo hiện tại](docs/28-demo-web-javafx-jcide.md).
+JavaFX dùng [giao diện quầy tối giản](docs/31-giao-dien-quay-toi-gian.md): PIN ở giữa màn hình, menu bốn dịch vụ, bàn phím và thiết lập đầu đọc mở khi cần.
+
+Website phát hành và nạp tiền qua bridge tự chạy cùng `DesktopLauncher`, không còn mã pairing hoặc tab Kết nối web. JavaFX luôn hiển thị ba tab Quầy dịch vụ / Trạm xe buýt / Trạm tàu điện. Quầy yêu cầu đọc thẻ và PIN trước khi hiện dịch vụ; hai trạm đọc ví/vé và xác nhận lượt đi không cần PIN. Mỗi tab sử dụng credential đúng vai trò, cùng hàng đợi và journal. Luồng trạm cần applet capability31 mới. Xem [hướng dẫn ba tab và trạm không PIN](docs/30-ba-tab-va-tram-khong-pin.md).
 
 
 Xây dựng applet chạy trong JCIDE, ứng dụng desktop JavaFX tại quầy/trạm và website quản trị có backend/database trung tâm cho thẻ vé xe buýt và tàu điện. Giữ bốn giai đoạn Java Card: demo tối thiểu, nghiệp vụ, mã hóa dữ liệu và bảo mật giao dịch; bổ sung các mốc web W0..W3 gắn vào giai đoạn 2..4.

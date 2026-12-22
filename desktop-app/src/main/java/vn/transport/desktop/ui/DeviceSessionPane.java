@@ -1,39 +1,68 @@
 package vn.transport.desktop.ui;
-import javafx.geometry.Insets;
+
+import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.*;
 import java.util.function.Consumer;
-import vn.transport.desktop.application.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import vn.transport.desktop.application.BackendClient;
 import vn.transport.desktop.persistence.IssuanceJournal;
 
-/** Staff/device login shared by all role panes; the journal lives for the application. */
-public final class DeviceSessionPane extends VBox implements AutoCloseable {
+/** Credential-only terminal connection. Accounts and device configuration belong to the website. */
+public final class DeviceSessionPane extends HBox implements AutoCloseable {
  public record Session(BackendClient backend,IssuanceJournal journal,String role){}
- private final BackgroundRunner runner;private final Path journalPath;
- private final TextField server=new TextField(),username=new TextField("admin"),credential=new TextField();
- private final PasswordField password=new PasswordField();private final Button login=new Button("Đăng nhập thiết bị");
- private final Label state=new Label("Chưa đăng nhập thiết bị.");private IssuanceJournal journal;private Session session;
- private Consumer<Session> listener=s->{};
- private java.util.concurrent.Callable<Void> beforeLogin=()->null;
- public DeviceSessionPane(BackgroundRunner runner,String url,Path credentialFile,Path journalPath){
-  this.runner=runner;this.journalPath=journalPath;setSpacing(6);setPadding(new Insets(10));server.setText(url);credential.setText(credentialFile.toString());
-  server.setId("issuance-server");username.setId("issuance-user");credential.setId("issuance-credential");password.setId("staff-password");login.setId("staff-login");state.setId("device-session-status");
-  server.setPromptText("Backend");username.setPromptText("Nhân viên");credential.setPromptText("File credential quầy hoặc trạm");password.setPromptText("Mật khẩu nhân viên");
-  getChildren().addAll(new Label("Phiên thiết bị — đổi credential và đăng nhập lại để chuyển vai"),new HBox(8,server,username,password,login),new HBox(8,new Label("Credential thiết bị"),credential),state);
-  HBox.setHgrow(credential,Priority.ALWAYS);state.setWrapText(true);
-  login.setOnAction(e->{String urlValue=server.getText().trim(),user=username.getText().trim();Path file;try{file=Path.of(credential.getText().trim());}catch(Exception ex){state.setText("Đường dẫn credential không hợp lệ.");return;}
-   char[] secret=password.getText().toCharArray();password.clear();Session previous=session;session=null;state.setText("Chưa đăng nhập — đang xác thực thiết bị…");listener.accept(null);
-   runner.run(()->{try{beforeLogin.call();var b=new BackendClient(urlValue,file);b.login(user,secret);var context=b.terminalContext();
-    if(journal==null)journal=new IssuanceJournal(journalPath);var pending=journal.pending();if(pending!=null&&pending.terminalId()!=null)journal.requireTerminal(b.terminalId());
-    if(pending!=null&&(!pending.actor().equals(b.actor())||!pending.server().equals(b.base())||(previous!=null&&!previous.backend().terminalId().equals(b.terminalId()))))throw new IllegalStateException("Có journal chờ. Dùng đúng nhân viên/backend/thiết bị để đối chiếu.");
-    String role=context.path("role").asText();if(!java.util.Set.of("QUAY_DICH_VU","TRAM_XE_BUYT","TRAM_TAU_DIEN").contains(role))throw new IllegalStateException("Vai trò thiết bị không hợp lệ.");return new Session(b,journal,role);
-   }finally{Arrays.fill(secret,'\0');}},s->{session=s;state.setText("Nhân viên: "+s.backend().actor()+" · Thiết bị: "+s.backend().terminalId()+" · "+s.role());listener.accept(s);});
-  });
+ private record Connection(BackendClient backend,JsonNode context){}
+ private final String url;private final Path credential,journalPath;
+ private final Label state=new Label("Đang kết nối điểm dịch vụ…");
+ private final Button retry=new Button("Thử kết nối lại");
+ private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"device-context");t.setDaemon(true);return t;});
+ private volatile IssuanceJournal journal;private Session session;private Consumer<Session> listener=s->{};
+ private Callable<IssuanceJournal> journalSource;
+ private boolean busy,refreshing;private volatile boolean closing;private Runnable deferred;
+ public DeviceSessionPane(BackgroundRunner ignored,String url,Path credential,Path journalPath){
+  this.url=url;this.credential=credential;this.journalPath=journalPath;
+  getStyleClass().add("staff-bar");setSpacing(12);setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+  state.setId("device-session-status");state.setWrapText(true);retry.setId("retry-device-session");ServiceUi.hidden(retry);retry.setOnAction(e->refresh());
+  Region space=new Region();HBox.setHgrow(space,Priority.ALWAYS);getChildren().addAll(state,space,retry);
  }
  public void onSession(Consumer<Session> listener){this.listener=listener;}
- public void beforeLogin(java.util.concurrent.Callable<Void> action){beforeLogin=action;}
- public void setBusy(boolean busy){login.setDisable(busy);server.setDisable(busy);username.setDisable(busy);credential.setDisable(busy);password.setDisable(busy);}
- @Override public void close(){password.clear();if(journal!=null)try{journal.close();}catch(Exception ignored){}}
+ void useJournal(Callable<IssuanceJournal> source){journalSource=source;}
+ public void start(){refresh();worker.scheduleWithFixedDelay(()->Platform.runLater(this::refresh),10,10,TimeUnit.SECONDS);}
+ public Session session(){return session;}
+ private void refresh(){
+  if(closing||busy||refreshing)return;refreshing=true;retry.setDisable(true);Session current=session;
+  Task<Connection> task=new Task<>(){
+   @Override protected Connection call()throws Exception{
+    BackendClient backend=current==null?new BackendClient(url,credential):current.backend();
+    JsonNode context=current==null?backend.connectDevice():backend.refreshDeviceContext();
+    if(!backend.terminalId().equals(context.path("terminalId").asText())||!backend.actor().equals(context.path("actor").asText())||!Set.of("QUAY_DICH_VU","TRAM_XE_BUYT","TRAM_TAU_DIEN").contains(context.path("role").asText()))throw new IllegalStateException("Thông tin điểm dịch vụ không hợp lệ.");
+    if(journal==null){var opened=journalSource==null?new IssuanceJournal(journalPath):journalSource.call();synchronized(DeviceSessionPane.this){if(closing){if(journalSource==null)opened.close();throw new CancellationException();}journal=opened;}}
+    return new Connection(backend,context);
+   }
+  };
+  task.setOnSucceeded(e->{refreshing=false;whenIdle(()->apply(task.getValue()));});
+  task.setOnFailed(e->{refreshing=false;whenIdle(()->{
+   if(closing)return;boolean hadSession=session!=null;session=null;
+   state.setText("Điểm dịch vụ chưa sẵn sàng. Quản trị viên kiểm tra thiết bị trên website.");
+   state.setTooltip(new Tooltip(task.getException().getMessage()));retry.setVisible(true);retry.setManaged(true);retry.setDisable(busy);
+   if(hadSession)listener.accept(null);
+  });});
+  worker.execute(task);
+ }
+ private void whenIdle(Runnable action){if(closing)return;if(busy)deferred=action;else action.run();}
+ private void apply(Connection connection){
+  if(closing)return;String role=connection.context().path("role").asText();
+  boolean changed=session==null||session.backend()!=connection.backend()||!role.equals(session.role());
+  session=new Session(connection.backend(),journal,role);
+  String name=connection.context().path("name").asText(connection.backend().terminalId());
+  state.setText(roleName(role)+" · "+name);state.setTooltip(new Tooltip("Thiết bị: "+connection.backend().terminalId()+" · Quản trị trên website."));
+  ServiceUi.hidden(retry);if(changed)listener.accept(session);
+ }
+ public static String roleName(String role){return switch(role){case "QUAY_DICH_VU"->"Quầy dịch vụ";case "TRAM_XE_BUYT"->"Trạm xe buýt";case "TRAM_TAU_DIEN"->"Trạm tàu điện";default->role;};}
+ public void setBusy(boolean busy){this.busy=busy;retry.setDisable(busy||refreshing);if(!busy&&deferred!=null){var action=deferred;deferred=null;action.run();}}
+ @Override public synchronized void close(){closing=true;worker.shutdownNow();if(journal!=null&&journalSource==null)try{journal.close();}catch(Exception ignored){}}
 }

@@ -27,12 +27,17 @@ public class TerminalBootstrap implements ApplicationRunner {
     }
     @Override public void run(ApplicationArguments args) throws IOException {
         if(!enabled) return;
-        Path file=projectRoot().resolve(".local/terminal-credentials.properties");
+        Path directory=projectRoot().resolve(".local");
+        provision(directory.resolve("terminal-credentials.properties"),"LOCAL-COUNTER-01","Quầy phát hành cục bộ","QUAY_DICH_VU");
+        provision(directory.resolve("bus-terminal-credentials.properties"),"LOCAL-BUS-01","Trạm xe buýt cục bộ","TRAM_XE_BUYT");
+        provision(directory.resolve("metro-terminal-credentials.properties"),"LOCAL-METRO-01","Trạm tàu điện cục bộ","TRAM_TAU_DIEN");
+    }
+    private void provision(Path file,String defaultId,String name,String role) throws IOException {
         Properties p=new Properties();
         if(Files.exists(file)) { try(var in=Files.newInputStream(file)) { p.load(in); } }
         else {
             String key=HexFormat.of().formatHex(new SecureRandom().generateSeed(32));
-            p.setProperty("terminal.id","LOCAL-COUNTER-01"); p.setProperty("terminal.key",key);
+            p.setProperty("terminal.id",defaultId); p.setProperty("terminal.key",key);
             Files.createDirectories(file.getParent());
             // Persist before inserting. Restart can safely complete a partially finished bootstrap.
             try(var out=Files.newOutputStream(file,StandardOpenOption.CREATE_NEW)) { p.store(out,"Local HTTP credential; never commit or upload this file"); }
@@ -40,7 +45,7 @@ public class TerminalBootstrap implements ApplicationRunner {
         String id=p.getProperty("terminal.id"), key=p.getProperty("terminal.key");
         if(id==null || !id.matches("[A-Z0-9_-]{3,64}") || key==null || !key.matches("[a-f0-9]{64}")) throw new IllegalStateException("Invalid local terminal credential file");
         var existing=jdbc.queryForList("SELECT key_hash FROM terminals WHERE terminal_id=?",String.class,id);
-        if(existing.isEmpty()) jdbc.update("INSERT INTO terminals(terminal_id,name,role,key_hash) VALUES(?,?,'QUAY_DICH_VU',?)",id,"Quầy phát hành cục bộ",hash(key));
+        if(existing.isEmpty()) jdbc.update("INSERT INTO terminals(terminal_id,name,role,key_hash) VALUES(?,?,?,?)",id,name,role,hash(key));
         else if(!MessageDigest.isEqual(existing.getFirst().getBytes(StandardCharsets.US_ASCII),hash(key).getBytes(StandardCharsets.US_ASCII)))
             throw new IllegalStateException("Local terminal credential does not match registry; restore the original file or provision a new terminal identity");
     }

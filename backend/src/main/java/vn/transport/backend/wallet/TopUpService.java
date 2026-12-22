@@ -59,8 +59,9 @@ public class TopUpService {
   try {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.US_ASCII)));}
   catch(java.security.NoSuchAlgorithmException ex) {throw new IllegalStateException(ex);}
  }
- @Transactional public Intent reserve(Request r,String actor,String terminal,boolean admin) {
-  terminal(actor,terminal);validate(r);scope(r.cardHandle(),actor,admin);lockCard(r.cardHandle());
+ @Transactional public Intent reserve(Request r,String actor,String terminal,boolean admin){return reserve(r,actor,terminal,admin,admin);}
+ @Transactional public Intent reserve(Request r,String actor,String terminal,boolean admin,boolean allCards) {
+  terminal(actor,terminal);validate(r);scope(r.cardHandle(),actor,allCards);lockCard(r.cardHandle());
   var existing=db.query("SELECT * FROM top_up_intents WHERE id=? FOR UPDATE",this::map,r.id().toString());
   if(!existing.isEmpty()) {
    var old=existing.getFirst();

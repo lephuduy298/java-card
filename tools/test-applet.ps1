@@ -16,3 +16,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Wallet applet checks failed' }
 
 & java -cp $output TravelChecks
 if ($LASTEXITCODE -ne 0) { throw 'Travel applet checks failed' }
+
+& java -cp $output StationChecks
+if ($LASTEXITCODE -ne 0) { throw 'Station applet checks failed' }

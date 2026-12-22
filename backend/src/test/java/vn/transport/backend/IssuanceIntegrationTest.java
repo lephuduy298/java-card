@@ -38,9 +38,24 @@ class IssuanceIntegrationTest {
     @Test void reservationIdempotentButDifferentPayloadAndActorAreRejected() throws Exception {
         UUID id=UUID.randomUUID(); JsonNode first=reserve(id,"Nguyễn Văn An"),again=reserve(id,"Nguyễn Văn An");
         assertEquals(first.path("id"),again.path("id")); assertEquals("ISSUING",first.path("status").asText());
+        String code=first.path("cardCode").asText();assertTrue(code.matches("TC[0-9]{10,22}"));assertEquals(code,again.path("cardCode").asText());
+        int year=Integer.parseInt(code.substring(2,6));long sequence=Long.parseLong(code.substring(6));
+        assertEquals(sequence,jdbc.queryForObject("SELECT last_number FROM card_code_sequences WHERE code_year=?",Long.class,year));
+        String next=reserve(UUID.randomUUID(),"Nguyễn Văn Bình").path("cardCode").asText();
+        assertEquals(sequence+1,Long.parseLong(next.substring(6)));
         write("/api/v1/terminal/issuances",request(id,"Other")).andExpect(status().isConflict());
         mvc.perform(post("/api/v1/terminal/issuances").with(user("issuer_b").roles("OPERATOR")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)
             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request(id,"Nguyễn Văn An")))).andExpect(status().isForbidden());
+    }
+    @Test void legacyCardCodesRemainUnchangedWhenRequestIsRetriedOrConfirmed() throws Exception {
+        UUID request=UUID.randomUUID();JsonNode card=reserve(request,"Nguyễn Văn An");String original=card.path("cardCode").asText();
+        String legacy="TC8DB1843431264681982B";
+        jdbc.update("UPDATE card_issuances SET card_code=? WHERE id=?",legacy,card.path("id").asText());
+        JsonNode replay=reserve(request,"Nguyễn Văn An");assertEquals(legacy,replay.path("cardCode").asText());
+        int year=Integer.parseInt(original.substring(2,6));
+        assertEquals(Long.parseLong(original.substring(6)),jdbc.queryForObject("SELECT last_number FROM card_code_sequences WHERE code_year=?",Long.class,year));
+        write("/api/v1/terminal/issuances/"+card.path("id").asText()+"/confirm",confirmation(replay))
+            .andExpect(status().isOk()).andExpect(jsonPath("cardCode").value(legacy)).andExpect(jsonPath("status").value("CONFIRMED"));
     }
     @Test void browserSessionAloneBadKeyDisabledTerminalAndAuditorCannotIssue() throws Exception {
         String payload=json.writeValueAsString(request(UUID.randomUUID(),"Name"));

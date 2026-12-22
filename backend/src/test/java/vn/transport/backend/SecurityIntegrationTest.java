@@ -161,7 +161,7 @@ class SecurityIntegrationTest {
     @Test void statusReportsActualSchemaAndNoInventedCardMetrics() throws Exception {
         Session s=login("auditor");
         mvc.perform(get("/api/v1/system/status").session(s.session())).andExpect(status().isOk())
-            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("8"))
+            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("11"))
             .andExpect(jsonPath("modules[1].status").value("READY")).andExpect(jsonPath("balance").doesNotExist());
     }
 }

@@ -11,7 +11,7 @@ public class TopUpController {
  private final TopUpService service;private final BridgeGrants grants;
  public TopUpController(TopUpService service,BridgeGrants grants) {this.service=service;this.grants=grants;}
  private boolean has(Authentication a,String role) {return a!=null&&a.getAuthorities().stream().anyMatch(r->r.getAuthority().equals("ROLE_"+role));}
- private void writer(Authentication a) {if(!has(a,"ADMIN")&&!has(a,"OPERATOR"))throw new IssuanceFailure(403,"ACCESS_DENIED","Cần quyền quầy.");}
+ private void writer(Authentication a) {if(!has(a,"ADMIN")&&!has(a,"OPERATOR")&&!vn.transport.backend.issuance.TerminalCredentialFilter.isDevice(a))throw new IssuanceFailure(403,"ACCESS_DENIED","Cần quyền quầy.");}
  @GetMapping("/cards/by-handle/{handle}/wallet") public Object read(@PathVariable String handle,Authentication a) {
   if(!has(a,"ADMIN")&&!has(a,"OPERATOR")&&!has(a,"AUDITOR"))throw new IssuanceFailure(403,"ACCESS_DENIED","Không có quyền xem ví.");
   service.scope(handle,a.getName(),has(a,"ADMIN")||has(a,"AUDITOR"));
@@ -20,7 +20,7 @@ public class TopUpController {
  }
  @PostMapping("/terminal/top-ups") public TopUpService.Intent reserve(@RequestBody TopUpService.Request r,Authentication a,@RequestAttribute("terminalId") String terminal,@RequestAttribute(value="bridgeGrant",required=false)BridgeGrants.Grant grant) {
   if(grant!=null){if(r.amount()==null)throw new IssuanceFailure(400,"INVALID_AMOUNT","Thiếu số tiền.");grants.bindTopUp(grant,r.id(),r.cardHandle(),r.amount());}
-  writer(a);return service.reserve(r,a.getName(),terminal,has(a,"ADMIN"));
+  writer(a);return service.reserve(r,a.getName(),terminal,has(a,"ADMIN"),has(a,"ADMIN")||vn.transport.backend.issuance.TerminalCredentialFilter.isDevice(a));
  }
  @GetMapping("/terminal/top-ups/{id}") public TopUpService.Intent lookup(@PathVariable UUID id,Authentication a,@RequestAttribute("terminalId") String terminal) {
   writer(a);return service.owned(id,a.getName(),terminal,has(a,"ADMIN"));

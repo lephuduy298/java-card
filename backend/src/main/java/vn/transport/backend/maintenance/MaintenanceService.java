@@ -56,7 +56,9 @@ public class MaintenanceService {
    if(!o.cardHandle().equals(r.cardHandle())||!o.kind().equals(r.kind())||o.expectedRevision()!=r.expectedRevision()||!Objects.equals(o.fullName(),name)||!Objects.equals(o.birthDate(),birth)||!Objects.equals(o.priorityCode(),priority)||o.photoLength()!=length||!Objects.equals(o.photoDigest(),digest))throw fail(409,"Mã thao tác đã gắn với nội dung khác.");return o;
   }
   vn.transport.backend.travel.TravelService.activeAndNoTravel(db,r.cardHandle());
-  if(snapshot(r.cardHandle()).revision()!=r.expectedRevision())throw fail(409,"Phiên bản đã thay đổi; làm mới và đối chiếu.");
+  Snapshot current=snapshot(r.cardHandle());
+  if(current.revision()!=r.expectedRevision())throw fail(409,"Phiên bản đã thay đổi; làm mới và đối chiếu.");
+  if(!browser&&r.kind().equals("PROFILE")&&priority.intValue()!=current.priorityCode())throw fail(403,"Không được thay đổi đối tượng tại quầy dịch vụ.");
   if(db.queryForObject("SELECT COUNT(*) FROM card_operations WHERE card_handle=? AND status<>'CONFIRMED' FOR UPDATE",Long.class,r.cardHandle())!=0)throw fail(409,"Thẻ đang có phiếu chờ. Cần hoàn tất phiếu trước.");
   if(!db.queryForList("SELECT id FROM top_up_intents WHERE card_handle=? AND status IN ('PENDING','UNKNOWN') FOR UPDATE",String.class,r.cardHandle()).isEmpty())throw fail(409,"Thẻ đang có giao dịch tiền chưa đối chiếu.");
   db.update("INSERT INTO card_operations(id,card_handle,kind,expected_revision,full_name,birth_date,priority_code,photo_length,photo_digest,created_by,terminal_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",r.id().toString(),r.cardHandle(),r.kind(),r.expectedRevision(),name,birth,priority,length,digest,actor,terminal);

@@ -30,14 +30,14 @@ public class MaintenanceEndToEnd {
   try(var j=new IssuanceJournal(out.resolve(UUID.randomUUID()+".sqlite"))) {
    var issued=new vn.transport.desktop.application.IssuanceService(c,backend,j).issue("Hồ Sơ Gốc",LocalDate.of(2000,1,1),0,"123456".toCharArray());
    var svc=new MaintenanceService(c,backend,j);
-   var changed=svc.submit("PROFILE","Nguyễn Đã Sửa",LocalDate.of(1999,2,3),2,"123456".toCharArray(),new char[0],null,null);
+   var changed=svc.submit("PROFILE","Nguyễn Đã Sửa",LocalDate.of(1999,2,3),0,"123456".toCharArray(),new char[0],null,null);
    check(changed.status().equals("CONFIRMED")&&j.pending()==null,"Profile confirm");
    check(svc.read("123456".toCharArray()).profile().name().equals("Nguyễn Đã Sửa"),"Read profile");
    java.awt.image.BufferedImage image=new java.awt.image.BufferedImage(120,160,java.awt.image.BufferedImage.TYPE_INT_RGB);Path file=out.resolve("photo.png");javax.imageio.ImageIO.write(image,"png",file.toFile());byte[] photo=PhotoPreparation.prepare(file);
    svc.submit("PHOTO",null,null,0,"123456".toCharArray(),new char[0],photo,null);
    check(Arrays.equals(photo,svc.read("123456".toCharArray()).photo()),"Photo readback exact");
    physical.lose=0x50;int before=physical.writes;
-   try{svc.submit("PROFILE","Mất ACK Thẻ",LocalDate.of(1999,2,3),1,"123456".toCharArray(),new char[0],null,null);throw new AssertionError("Expected lost APDU");}catch(CardError expected){check(j.pending().state().equals("WRITE_STARTED"),"Retain journal");}
+   try{svc.submit("PROFILE","Mất ACK Thẻ",LocalDate.of(1999,2,3),0,"123456".toCharArray(),new char[0],null,null);throw new AssertionError("Expected lost APDU");}catch(CardError expected){check(j.pending().state().equals("WRITE_STARTED"),"Retain journal");}
    var wrong=new CardClient(new IssuanceEndToEnd.SourceCard());wrong.connect("test");int tries=physical.source.verifications;
    try{new MaintenanceService(wrong,backend,j).recover("123456".toCharArray());throw new AssertionError("Wrong card accepted");}catch(CardError|IllegalStateException expected){check(physical.source.verifications==tries,"Wrong card no PIN");}
    c.connect("source");svc.recover("123456".toCharArray());check(physical.writes==before+1&&j.pending()==null,"No duplicate profile write");

@@ -50,10 +50,9 @@ public final class LocalCardBridge implements AutoCloseable {
     x.getResponseHeaders().set("Access-Control-Allow-Methods","GET, POST");x.getResponseHeaders().set("Access-Control-Allow-Headers","Authorization, Content-Type");x.getResponseHeaders().set("Access-Control-Allow-Private-Network","true");reply(x,204,null);return;
    }
    if(path.equals("/bridge/status")&&x.getRequestMethod().equals("GET")) {
-    var lease=queue.reserve("WEB_STATUS");
-    if(lease==null){reply(x,200,Map.of("terminalId",terminal,"backend",backend,"busy",true,"readers",List.of()));return;}
-    var result=await(queue.submit(lease,()->{Map<String,Object> st=new LinkedHashMap<>(Map.of("terminalId",terminal,"backend",backend,"busy",false));try{st.put("readers",card.readers());}catch(CardError e){st.put("readers",List.of());st.put("readerError","PC/SC chưa sẵn sàng. Vẫn có thể gửi lại kết quả đã lưu.");}return st;}));
-    reply(x,200,result);return;
+    if(queue.isBusy()){reply(x,200,Map.of("terminalId",terminal,"backend",backend,"busy",true,"readers",List.of()));return;}
+    var result=await(queue.probe(()->{Map<String,Object> st=new LinkedHashMap<>(Map.of("terminalId",terminal,"backend",backend,"busy",false));try{st.put("readers",card.readers());}catch(CardError e){st.put("readers",List.of());st.put("readerError","PC/SC chưa sẵn sàng. Vẫn có thể gửi lại kết quả đã lưu.");}return st;}));
+    reply(x,200,result==null?Map.of("terminalId",terminal,"backend",backend,"busy",true,"readers",List.of()):result);return;
    }
    if(!Set.of("/bridge/issue","/bridge/top-up").contains(path)||!x.getRequestMethod().equals("POST")){reply(x,405,Map.of("message","Phương thức không được phép."));return;}
    if(!Objects.toString(x.getRequestHeaders().getFirst("Content-Type"),"").toLowerCase(Locale.ROOT).startsWith("application/json")){reply(x,415,Map.of("message","Cần dữ liệu JSON."));return;}

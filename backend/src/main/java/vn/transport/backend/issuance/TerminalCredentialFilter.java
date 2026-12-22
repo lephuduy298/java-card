@@ -16,13 +16,31 @@ public class TerminalCredentialFilter extends OncePerRequestFilter {
     @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !request.getRequestURI().startsWith("/api/v1/terminal/"); }
     @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException {
         var auth=SecurityContextHolder.getContext().getAuthentication();
-        if(auth==null || auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_ADMIN")||a.getAuthority().equals("ROLE_OPERATOR"))) { reject(res); return; }
+        boolean anonymous=auth==null||auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken;
+        boolean device=anonymous||isDevice(auth);
+        if(!device&&auth.getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_ADMIN")||a.getAuthority().equals("ROLE_OPERATOR"))) { reject(res); return; }
+        if(device&&!customerEndpoint(req.getMethod(),req.getRequestURI())){reject(res);return;}
         String id=req.getHeader("X-Terminal-Id"), key=req.getHeader("X-Terminal-Key");
         if(id==null || !id.matches("[A-Z0-9_-]{3,64}") || key==null || !key.matches("[a-f0-9]{64}")) { reject(res); return; }
         boolean travel=req.getRequestURI().equals("/api/v1/terminal/context")||req.getRequestURI().equals("/api/v1/terminal/reconciliation-requests")||req.getRequestURI().equals("/api/v1/terminal/travel-intents")||req.getRequestURI().startsWith("/api/v1/terminal/travel-intents/");
         var hashes=jdbc.queryForList("SELECT key_hash FROM terminals WHERE terminal_id=? AND enabled=1 AND "+(travel?"role IN ('QUAY_DICH_VU','TRAM_XE_BUYT','TRAM_TAU_DIEN')":"role='QUAY_DICH_VU'"),String.class,id);
         if(hashes.isEmpty() || !MessageDigest.isEqual(hashes.getFirst().getBytes(StandardCharsets.US_ASCII),TerminalBootstrap.hash(key).getBytes(StandardCharsets.US_ASCII))) { reject(res); return; }
-        req.setAttribute("terminalId",id); chain.doFilter(req,res);
+        req.setAttribute("terminalId",id);
+        if(!device){chain.doFilter(req,res);return;}
+        var previous=SecurityContextHolder.getContext();var context=SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(deviceActor(id),null,java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_TERMINAL"))));
+        SecurityContextHolder.setContext(context);
+        try{chain.doFilter(req,res);}finally{SecurityContextHolder.setContext(previous);}
+    }
+    public static boolean isDevice(org.springframework.security.core.Authentication auth){return auth!=null&&auth.getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_TERMINAL"));}
+    public static String deviceActor(String terminal){return "device-"+TerminalBootstrap.hash(terminal).substring(0,32);}
+    private static boolean customerEndpoint(String method,String path){
+        String base="/api/v1/terminal/";
+        if(method.equals("GET")&&path.equals(base+"context"))return true;
+        if(method.equals("POST")&&java.util.Set.of(base+"top-ups",base+"travel-intents",base+"card-operations",base+"card-photo-requests").contains(path))return true;
+        String id="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}";
+        if(method.equals("GET")&&path.matches(base+"(top-ups|travel-intents|card-operations)/"+id))return true;
+        return method.equals("POST")&&path.matches(base+"(top-ups|travel-intents|card-operations)/"+id+"/(confirm|uncertain)");
     }
     public static boolean validKey(JdbcTemplate jdbc,String id,String key) {
         if(id==null||!id.matches("[A-Z0-9_-]{3,64}")||key==null||!key.matches("[a-f0-9]{64}"))return false;
@@ -31,6 +49,6 @@ public class TerminalCredentialFilter extends OncePerRequestFilter {
     }
     private void reject(HttpServletResponse res) throws IOException {
         res.setStatus(403); res.setContentType("application/json;charset=UTF-8");
-        mapper.writeValue(res.getOutputStream(),new ApiError("TERMINAL_ACCESS_DENIED","Cần tài khoản quầy và credential thiết bị hợp lệ."));
+        mapper.writeValue(res.getOutputStream(),new ApiError("TERMINAL_ACCESS_DENIED","Thiết bị chưa được cấp quyền hợp lệ hoặc không hỗ trợ nghiệp vụ này."));
     }
 }

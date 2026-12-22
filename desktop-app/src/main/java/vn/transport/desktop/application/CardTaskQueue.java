@@ -16,6 +16,9 @@ public final class CardTaskQueue implements AutoCloseable {
   if(lease==null||current!=lease)throw new IllegalStateException("Cần giữ quyền thao tác thẻ.");
   try{return worker.submit(()->{try{return action.call();}finally{lease.close();}});}catch(RuntimeException ex){lease.close();throw ex;}
  }
+ /** Read-only discovery on the same worker, without reserving a workflow or locking UI input.
+  * Returns null if a workflow has priority; a workflow reserved during a probe runs after it. */
+ public <T> Future<T> probe(Callable<T> action){return worker.submit(()->isBusy()?null:action.call());}
  public final class Lease implements AutoCloseable {
   private final String owner;private boolean released;
   private Lease(String owner){this.owner=owner;}

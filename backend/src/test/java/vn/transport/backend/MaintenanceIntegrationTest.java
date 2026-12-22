@@ -36,7 +36,7 @@ class MaintenanceIntegrationTest {
   var c=issuance.reserve(UUID.randomUUID(),"Original",LocalDate.of(2000,1,1),0,actor,terminal);handle=c.cardHandle();
   issuance.confirm(UUID.fromString(c.id()),new IssuanceService.Confirmation(2,1,handle,c.cardCode(),c.fullName(),c.birthDate(),c.priorityCode()),actor,terminal);
  }
- MaintenanceService.Request request(UUID id,int rev,String name) {return new MaintenanceService.Request(id,handle,"PROFILE",rev,name,LocalDate.of(1999,2,3),2,0,null);}
+ MaintenanceService.Request request(UUID id,int rev,String name) {return new MaintenanceService.Request(id,handle,"PROFILE",rev,name,LocalDate.of(1999,2,3),0,0,null);}
  MaintenanceService.Observation observed(MaintenanceService.Operation o) {return new MaintenanceService.Observation(o.id(),handle,o.kind(),o.expectedRevision()+1,0,o.fullName(),o.birthDate(),o.priorityCode(),null);}
  @Test void versionReadbackAndIssuanceEvidencePreserved() {
   var o=service.reserve(request(UUID.randomUUID(),1,"Changed"),actor,terminal,false,false);

@@ -12,7 +12,23 @@ public final class MaintenanceService {
  private final CardClient card;private final BackendClient backend;private final IssuanceJournal journal;
  public MaintenanceService(CardClient c,BackendClient b,IssuanceJournal j) {card=c;backend=b;journal=j;}
  public record Readback(Profile profile,CardMetadata metadata,byte[] photo) { }
+ public record PinChangeContext(String cardHandle,int revision) { }
+ public PinChangeContext verifyPinForChange(char[] secret) throws Exception {
+  try {
+   pin(secret);var identity=card.identity();var metadata=card.metadata();card.verifyPin(secret.clone());
+   return new PinChangeContext(identity.cardHandle(),metadata.revision());
+  }finally {Arrays.fill(secret,'\0');try{card.endSession();}catch(CardError ignored){}}
+ }
+ public CardOperation changePin(PinChangeContext verified,char[] oldPin,char[] newPin) throws Exception {
+  try {
+   if(verified==null)throw new IllegalStateException("Xác thực PIN cũ trước khi đổi PIN.");
+   validatePinChange(oldPin,newPin);
+   if(!verified.cardHandle().equals(card.identity().cardHandle())||verified.revision()!=card.metadata().revision())throw new IllegalStateException("Thẻ hoặc hồ sơ đã đổi. Xác thực lại PIN cũ.");
+   return submit("PIN",null,null,0,oldPin,newPin,null,null);
+  }finally {Arrays.fill(oldPin,'\0');Arrays.fill(newPin,'\0');}
+ }
  public static void pin(char[] p) {if(p.length!=6)throw new IllegalArgumentException("PIN phải có 6 chữ số.");for(char c:p)if(c<'0'||c>'9')throw new IllegalArgumentException("PIN phải có 6 chữ số.");}
+ public static void validatePinChange(char[] oldPin,char[] newPin){pin(oldPin);pin(newPin);if(Arrays.equals(oldPin,newPin))throw new IllegalArgumentException("PIN mới phải khác PIN cũ.");}
  public static String hash(byte[] b) throws Exception {return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));}
  private void owner(IssuanceJournal.Pending p)throws Exception {
   if(!p.digest().startsWith("MAINT:")||!p.actor().equals(backend.actor())||!p.server().equals(backend.base()))throw new IllegalStateException("Có phiếu khác. Dùng đúng chức năng, nhân viên và backend để đối chiếu.");
@@ -26,7 +42,7 @@ public final class MaintenanceService {
  public CardOperation submit(String kind,String name,LocalDate birth,int priority,char[] oldPin,char[] newPin,byte[] photo,UUID webId) throws Exception {
   byte[] downloaded=null;
   try {
-   pin(oldPin);if(kind.equals("PIN"))pin(newPin);
+   pin(oldPin);if(kind.equals("PIN"))validatePinChange(oldPin,newPin);
    if(kind.equals("PROFILE")&&webId==null) {name=Normalizer.normalize(name.trim(),Normalizer.Form.NFC);if(name.isBlank()||name.getBytes(StandardCharsets.UTF_8).length>120||name.codePoints().anyMatch(Character::isISOControl)||birth==null||birth.isBefore(LocalDate.of(1900,1,1))||birth.isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))||priority<0||priority>3)throw new IllegalArgumentException("Kiểm tra tên, ngày sinh và đối tượng.");}
    if(webId==null&&kind.equals("PHOTO")&&(photo==null||photo.length<1||photo.length>2048))throw new IllegalArgumentException("Chọn ảnh trước khi ghi.");
    var id=card.identity();var metadata=card.metadata();var pending=journal.pending();CardOperation operation;

@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import vn.transport.desktop.model.Profile;
 
-/** Staff session belongs only to this desktop process; terminal HTTP key is separate from browser sessions. */
+/** Device/staff HTTP client; terminal credentials stay separate from browser sessions. */
 public final class BackendClient {
     public static final class Failure extends IllegalStateException {
         private final int status;
@@ -19,7 +19,7 @@ public final class BackendClient {
     private final HttpClient http=HttpClient.newBuilder().cookieHandler(new CookieManager(null,CookiePolicy.ACCEPT_ORIGINAL_SERVER)).connectTimeout(Duration.ofSeconds(5)).build();
     private final URI base;
     private final String terminalId,key;
-    private String csrf="",actor="",bridgeGrant="";
+    private volatile String csrf="",actor="",bridgeGrant="";
     public record TerminalCredential(String terminalId,String key){@Override public String toString(){return terminalId+" [credential]";}}
     public static TerminalCredential readCredential(Path credentialFile)throws Exception{Properties p=new Properties();try(var in=Files.newInputStream(credentialFile)){p.load(in);}String id=p.getProperty("terminal.id"),key=p.getProperty("terminal.key");if(id==null||key==null)throw new IllegalArgumentException("Thiếu credential thiết bị.");return new TerminalCredential(id,key);}
     public BackendClient(String url,Path credentialFile) throws Exception {this(url,readCredential(credentialFile));}
@@ -42,6 +42,15 @@ public final class BackendClient {
     public Issuance authorizeBridge(String grant,UUID issuance) throws Exception {
         if(grant==null||!grant.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Quyền kết nối không hợp lệ.");
         bridgeGrant=grant;Issuance i=previewIssuance(issuance);actor=i.createdBy();return i;
+    }
+    public JsonNode refreshDeviceContext() throws Exception {
+        csrf=send("GET","/api/v1/auth/csrf",null,false).path("token").asText();
+        return terminalContext();
+    }
+    public JsonNode connectDevice() throws Exception {
+        JsonNode context=refreshDeviceContext();String device=context.path("terminalId").asText(),identity=context.path("actor").asText();
+        if(!terminalId.equals(device)||identity.isBlank())throw new IllegalStateException("Backend chưa hỗ trợ phiên thiết bị. Cập nhật và khởi động lại backend.");
+        actor=identity;return context;
     }
     public void login(String username,char[] password) throws Exception {
         try {

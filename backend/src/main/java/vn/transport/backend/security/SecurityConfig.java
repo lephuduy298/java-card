@@ -34,6 +34,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/login", "/api/v1/health", "/error").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/terminal/**").hasAnyRole("ADMIN","OPERATOR","TERMINAL")
                 .requestMatchers("/api/v1/**").hasAnyRole("ADMIN", "OPERATOR", "AUDITOR")
                 .anyRequest().denyAll())
             .exceptionHandling(e -> e

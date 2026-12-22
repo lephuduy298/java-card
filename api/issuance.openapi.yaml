@@ -144,7 +144,7 @@ components:
         terminalId: {type: string}
         createdBy: {type: string}
         cardHandle: {type: string}
-        cardCode: {type: string}
+        cardCode: {type: string, maxLength: 24, description: 'New codes: TC + Vietnam allocation year (4 digits) + yearly sequence (at least 6 digits, expanding beyond 999999). Existing codes are preserved.', example: TC2026000001}
         fullName: {type: string, description: 'Registration name, or Đã ẩn for AUDITOR'}
         birthDate: {type: string, format: date, nullable: true}
         priorityCode: {type: integer, description: '-1 when masked'}

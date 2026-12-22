@@ -33,10 +33,11 @@ public class MaintenanceUiSmoke extends Application implements BackgroundRunner 
  private void next(){try {
   if(step==1){field("operation-request-id").setText(operation.toString());button("load-operation-request").fire();}
   else if(step==2){if(pane.lookup("#edit-name")==null||pane.lookup("#upload-photo")==null)throw new AssertionError("Counter must support direct profile/photo");field("maintenance-pin").setText("123456");button("apply-operation-request").fire();}
-  else if(step==3){field("maintenance-pin").setText("123456");field("new-pin").setText("654321");field("repeat-pin").setText("654321");button("change-pin").fire();}
-  else if(step==4){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
-  else if(step==5){field("edit-name").setText("Sửa trực tiếp tại quầy");field("maintenance-pin").setText("654321");button("save-profile").fire();}
-  else if(step==6){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
+  else if(step==3){if(!field("new-pin").isDisabled()||!button("change-pin").isDisabled())throw new AssertionError("Old PIN verification required");field("old-pin").setText("123456");button("verify-old-pin").fire();}
+  else if(step==4){if(field("new-pin").isDisabled())throw new AssertionError("New PIN must unlock after verification");field("new-pin").setText("654321");field("repeat-pin").setText("654321");button("change-pin").fire();}
+  else if(step==5){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
+  else if(step==6){field("edit-name").setText("Sửa trực tiếp tại quầy");field("maintenance-pin").setText("654321");button("save-profile").fire();}
+  else if(step==7){field("maintenance-pin").setText("654321");button("read-full-profile").fire();}
   else{
    if(!((Label)pane.lookup("#read-profile")).getText().contains("Sửa trực tiếp tại quầy")||!field("maintenance-pin").getText().isEmpty()||!field("new-pin").getText().isEmpty()||journal.pending()!=null)throw new AssertionError("UI result/secrets/journal");
    var image=stage.getScene().snapshot(null);var out=new BufferedImage((int)image.getWidth(),(int)image.getHeight(),BufferedImage.TYPE_INT_ARGB);for(int y=0;y<out.getHeight();y++)for(int x=0;x<out.getWidth();x++)out.setRGB(x,y,image.getPixelReader().getArgb(x,y));ImageIO.write(out,"png",Path.of("integration-tests/target/maintenance-ui.png").toFile());

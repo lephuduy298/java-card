@@ -22,7 +22,13 @@ public final class IssuancePane extends VBox implements AutoCloseable {
   pin.setPromptText("PIN ban đầu, 6 chữ số");repeat.setPromptText("Nhập lại PIN");requestId.setPromptText("UUID phiếu từ web");preview.setWrapText(true);result.setWrapText(true);
   requests.setMaxWidth(Double.MAX_VALUE);requests.setConverter(new StringConverter<>(){public String toString(Issuance i){return i==null?"":i.cardCode()+" — "+i.fullName();}public Issuance fromString(String s){return null;}});
   requestId.textProperty().addListener((o,a,b)->{selected=null;issue.setDisable(true);});requests.setOnAction(e->{if(requests.getValue()!=null){requestId.setText(requests.getValue().id().toString());show(requests.getValue());}});
-  getChildren().addAll(new Label("Phát hành theo phiếu từ website"),refresh,requests,new HBox(8,requestId,load),preview,pin,repeat,new HBox(8,issue,recover),result);
+  getStyleClass().add("service-page");setPadding(new Insets(22));setSpacing(18);
+  ServiceUi.pin(pin,"PIN ban đầu của thẻ");ServiceUi.pin(repeat,"Nhập lại PIN ban đầu");ServiceUi.textInput(requestId,"Mã phiếu phát hành");
+  requests.setId("issuance-requests");refresh.setId("refresh-issuance-requests");requests.setPromptText("Chọn khách hàng / phiếu phát hành");ServiceUi.primary(issue);ServiceUi.full(issue);ServiceUi.full(refresh);
+  preview.getStyleClass().add("notice");result.getStyleClass().add("notice");
+  VBox requestCard=ServiceUi.card("01  Chọn hồ sơ",refresh,requests,preview,ServiceUi.details("Tra cứu bằng mã phiếu",new VBox(10,requestId,load)));
+  VBox pinCard=ServiceUi.card("02  Thiết lập PIN",ServiceUi.field("PIN ban đầu",pin),ServiceUi.field("Nhập lại PIN",repeat),ServiceUi.text("Chọn ô PIN, sau đó bấm các phím số bên phải.","muted"),issue);
+  getChildren().addAll(ServiceUi.heading("QUẦY DỊCH VỤ","Phát hành thẻ","Tiếp nhận phiếu đã chuẩn bị trên website và ghi vào thẻ trống."),ServiceUi.columns(requestCard,pinCard),result,ServiceUi.details("Đối chiếu phiếu đang chờ",new VBox(10,recover)));
   refresh.setOnAction(e->runner.run(backend::issuanceRequests,list->requests.getItems().setAll(list)));
   load.setOnAction(e->{try{UUID id=UUID.fromString(requestId.getText().trim());runner.run(()->backend.previewIssuance(id),this::show);}catch(IllegalArgumentException ex){result.setText("Mã phiếu phải là UUID.");}});
   issue.setOnAction(e->{if(selected==null)return;UUID id=selected.id();char[] secret=take(pin),again=take(repeat);boolean same=Arrays.equals(secret,again);Arrays.fill(again,'\0');if(!same){Arrays.fill(secret,'\0');result.setText("Hai PIN không khớp.");return;}runner.run(()->service.issueRequest(id,secret),this::done);});

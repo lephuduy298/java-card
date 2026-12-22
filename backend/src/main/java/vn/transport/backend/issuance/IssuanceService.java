@@ -7,6 +7,7 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.dao.DuplicateKeyException;
 import java.sql.ResultSet;
 
@@ -15,7 +16,8 @@ public class IssuanceService {
     private final JdbcTemplate jdbc;
     private final SecureRandom random=new SecureRandom();
     private final vn.transport.backend.maintenance.RequestPhotoStore photos;
-    public IssuanceService(JdbcTemplate jdbc,vn.transport.backend.maintenance.RequestPhotoStore photos) { this.jdbc=jdbc;this.photos=photos; }
+    private final CardCodeGenerator cardCodes;
+    public IssuanceService(JdbcTemplate jdbc,vn.transport.backend.maintenance.RequestPhotoStore photos,CardCodeGenerator cardCodes) { this.jdbc=jdbc;this.photos=photos;this.cardCodes=cardCodes; }
     public record Card(String id,String clientRequestId,String terminalId,String createdBy,String cardHandle,String cardCode,
         String fullName,LocalDate birthDate,int priorityCode,String requestDigest,String status,String evidenceLevel,Instant createdAt,Instant confirmedAt,String requestSource,String photoDigest,String photoOperationId) { }
     private Card map(ResultSet r,int n) throws java.sql.SQLException {
@@ -34,13 +36,13 @@ public class IssuanceService {
     public static void validate(LocalDate birth,int priority) {
         if(birth==null || birth.isBefore(LocalDate.of(1900,1,1)) || birth.isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))) || priority<0 || priority>3) throw invalid();
     }
-    @Transactional public Card reserve(UUID requestId,String fullName,LocalDate birth,int priority,String actor,String terminal) {
+    @Transactional(isolation=Isolation.READ_COMMITTED) public Card reserve(UUID requestId,String fullName,LocalDate birth,int priority,String actor,String terminal) {
         String name=name(fullName); validate(birth,priority);
         String digest=digest(name,birth,priority), client=requestId.toString();
         var old=jdbc.query("SELECT * FROM card_issuances WHERE client_request_id=?",this::map,client);
         if(!old.isEmpty()) return replay(old.getFirst(),digest,actor,terminal);
         String id=UUID.randomUUID().toString(),handle=HexFormat.of().formatHex(random.generateSeed(16));
-        String code="TC"+id.replace("-","").substring(0,20).toUpperCase(Locale.ROOT);
+        String code=cardCodes.nextCode();
         try {
             jdbc.update("INSERT INTO card_issuances(id,client_request_id,terminal_id,created_by,card_handle,card_code,full_name,birth_date,priority_code,request_digest) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 id,client,terminal,actor,handle,code,name,birth,priority,digest);
@@ -52,7 +54,8 @@ public class IssuanceService {
         jdbc.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'ISSUANCE_RESERVED','SUCCESS')",actor);
         return terminalById(id,actor,terminal,false);
     }
-    @Transactional public Card prepareWeb(UUID request,String fullName,LocalDate birth,int priority,String image,String actor) {
+    // Avoid locking absent request-index gaps while waiting for the shared yearly counter.
+    @Transactional(isolation=Isolation.READ_COMMITTED) public Card prepareWeb(UUID request,String fullName,LocalDate birth,int priority,String image,String actor) {
         String n=name(fullName);validate(birth,priority);
         var picture=image==null?null:photos.prepare(image);String photoDigest=picture==null?null:picture.digest();
         var old=jdbc.query("SELECT * FROM card_issuances WHERE client_request_id=? FOR UPDATE",this::map,request.toString());
@@ -61,6 +64,11 @@ public class IssuanceService {
             if(!c.requestSource().equals("WEB")||!c.requestDigest().equals(digest(n,birth,priority))||!Objects.equals(c.photoDigest(),photoDigest))throw new IssuanceFailure(409,"REQUEST_CONFLICT","Mã yêu cầu đã gắn với nội dung khác.");return c;
         }
         Card c=reserve(request,n,birth,priority,actor,null);
+        // Another request may have committed while this transaction waited for its number.
+        if(c.requestSource().equals("WEB")) {
+            if(!Objects.equals(c.photoDigest(),photoDigest))throw new IssuanceFailure(409,"REQUEST_CONFLICT","Mã yêu cầu đã gắn với nội dung khác.");
+            return c;
+        }
         jdbc.update("UPDATE card_issuances SET request_source='WEB',photo_digest=? WHERE id=?",photoDigest,c.id());
         if(picture!=null)photos.saveIssuance(c.id(),picture.content());
         return preview(UUID.fromString(c.id()),actor,null);

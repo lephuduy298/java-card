@@ -164,18 +164,36 @@ public final class CardClient {
         String[] reasons={"OK","INSUFFICIENT","NO_PASS","EXPIRED","WRONG_ROUTE","NOT_YET_VALID","SCOPE_CHANGE_ACTIVE"};
         return new TravelReceipt(id,counter,kind==2?"TRIP":"RENEW",route,station,date,allow==1,charge,before,after,result==1?"SUCCESS":"REJECTED",reasons[reason],scope,start,end);
     }
-    private TravelReceipt writeTravel(UUID id,int counter,int route,int station,java.time.LocalDate date,boolean allow,boolean renew) throws CardError {
+    public record StationState(WalletState wallet,PassState pass) {}
+    public synchronized StationState stationState() throws CardError {
+        // Station commands also end any previous PIN authorization on the card.
+        if(state!=DISCONNECTED&&state!=PIN_BLOCKED)state=APPLET_SELECTED;
+        byte[] raw=ok("READ_STATION_STATE",ApduCodec.command(0x67));
+        if(raw.length!=15)throw new CardError(PROTOCOL,"Phản hồi ví/vé tại trạm sai độ dài.");
+        var b=java.nio.ByteBuffer.wrap(raw);int counter=b.getShort()&65535,balance=b.getInt(),scope=b.get()&255;
+        var start=readDate(b);var end=readDate(b);validPass(scope,start,end);
+        if(counter>32767||balance<0||balance>10_000_000)throw new CardError(PROTOCOL,"Trạng thái ví tại trạm không hợp lệ.");
+        return new StationState(new WalletState(counter,balance),new PassState(scope,start,end));
+    }
+    private TravelReceipt writeTravel(UUID id,int counter,int route,int station,java.time.LocalDate date,boolean allow,boolean renew,int instruction) throws CardError {
         if(id==null||id.equals(new UUID(0,0))||counter<0||counter>=32767||route<1||route>(renew?3:2)||(!renew&&(station<1||station>3))||date==null||date.getYear()<2000||date.getYear()>2099)throw new IllegalArgumentException("Yêu cầu vé không hợp lệ.");
         var b=java.nio.ByteBuffer.allocate(renew?23:25).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).putShort((short)counter).put((byte)route);
         if(!renew)b.put((byte)station);b.putShort((short)date.getYear()).put((byte)date.getMonthValue()).put((byte)date.getDayOfMonth());if(!renew)b.put((byte)(allow?1:0));
         try {
-            var r=decodeTravel(ok(renew?"RENEW_PASS":"VALIDATE_TRIP",new CommandAPDU(0x80,renew?0x65:0x64,0,0,b.array(),256)));
+            var r=decodeTravel(ok(renew?"RENEW_PASS":"VALIDATE_TRIP",new CommandAPDU(0x80,instruction,0,0,b.array(),256)));
             if(!r.id().equals(id)||r.counter()!=counter+1||!r.kind().equals(renew?"RENEW":"TRIP")||r.route()!=route||r.station()!=(renew?0:station)||!r.date().equals(date)||r.allowWallet()!=allow)throw new CardError(PROTOCOL,"Receipt không khớp yêu cầu vé.");
             return r;
         }finally{Arrays.fill(b.array(),(byte)0);if(state!=DISCONNECTED&&state!=PIN_BLOCKED)state=APPLET_SELECTED;}
     }
-    public synchronized TravelReceipt trip(UUID id,int counter,int route,int station,java.time.LocalDate date,boolean allowWallet) throws CardError {return writeTravel(id,counter,route,station,date,allowWallet,false);}
-    public synchronized TravelReceipt renewPass(UUID id,int counter,int scope,java.time.LocalDate date) throws CardError {return writeTravel(id,counter,scope,0,date,false,true);}
+    public synchronized TravelReceipt trip(UUID id,int counter,int route,int station,java.time.LocalDate date,boolean allowWallet) throws CardError {return writeTravel(id,counter,route,station,date,allowWallet,false,0x64);}
+    public synchronized TravelReceipt stationTrip(UUID id,int counter,int route,int station,java.time.LocalDate date,boolean allowWallet) throws CardError {return writeTravel(id,counter,route,station,date,allowWallet,false,0x68);}
+    public synchronized TravelReceipt renewPass(UUID id,int counter,int scope,java.time.LocalDate date) throws CardError {return writeTravel(id,counter,scope,0,date,false,true,0x65);}
+    public synchronized TravelReceipt latestStationTrip() throws CardError {
+        if(state!=DISCONNECTED&&state!=PIN_BLOCKED)state=APPLET_SELECTED;
+        TravelReceipt receipt=decodeTravel(ok("GET_STATION_TRIP_RESULT",ApduCodec.command(0x69)));
+        if(!receipt.kind().equals("TRIP"))throw new CardError(PROTOCOL,"Kết quả không phải lượt đi tại trạm.");
+        return receipt;
+    }
     public synchronized TravelReceipt latestTravel() throws CardError {return decodeTravel(ok("GET_TRAVEL_RESULT",ApduCodec.command(0x66)));}
     public synchronized void disconnect() throws CardError { state = DISCONNECTED; transport.disconnect(); }
     private void invalidate() { state = DISCONNECTED; try { transport.disconnect(); } catch (CardError ignored) { } }
