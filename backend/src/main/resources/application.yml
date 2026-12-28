@@ -13,6 +13,8 @@ server:
     include-message: never
     include-stacktrace: never
 spring:
+  profiles:
+    default: local-encrypted
   application:
     name: transport-backend
   datasource:
@@ -31,6 +33,8 @@ spring:
       fail-on-unknown-properties: true
       accept-float-as-int: false
 app:
+  top-up:
+    key-file: ${TOP_UP_AUTHORITY_KEY_FILE:../.local/top-up-authority.key}
   bootstrap:
     # Public credentials for the local demo only. Override or disable outside localhost.
     enabled: ${BOOTSTRAP_ADMIN_ENABLED:true}

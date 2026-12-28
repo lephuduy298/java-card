@@ -16,7 +16,7 @@ class CounterPriorityPolicyTest {
   Records(int priority){current=new MaintenanceService.Snapshot(HANDLE,1,"Original",BIRTH,priority,0,Instant.EPOCH);}
   @Override public List<Map<String,Object>> queryForList(String sql,Object... args){return List.of(Map.of("created_by",ACTOR,"status","CONFIRMED"));}
   @Override public <T>List<T> queryForList(String sql,Class<T> type,Object... args){return List.of();}
-  @Override public <T>T queryForObject(String sql,Class<T> type,Object... args){if(type==Integer.class)return type.cast(current.revision());if(type==Long.class)return type.cast(0L);throw new AssertionError(sql);}
+  @Override public <T>T queryForObject(String sql,Class<T> type,Object... args){if(sql.contains("discarded_card_attempts"))return type.cast(0);if(type==Boolean.class)return type.cast(false);if(type==Integer.class)return type.cast(current.revision());if(type==Long.class)return type.cast(0L);throw new AssertionError(sql);}
   @Override @SuppressWarnings("unchecked") public <T>List<T> query(String sql,RowMapper<T> mapper,Object... args){
    if(sql.contains("FROM card_profiles"))return List.of((T)current);
    if(sql.contains("FROM card_operations"))return operation==null?List.of():List.of((T)operation);
@@ -24,7 +24,7 @@ class CounterPriorityPolicyTest {
   }
   @Override public int update(String sql,Object... args){
    if(sql.startsWith("INSERT INTO card_operations")){
-    inserts++;operation=new MaintenanceService.Operation(UUID.fromString((String)args[0]),(String)args[1],(String)args[2],(Integer)args[3],(String)args[4],(LocalDate)args[5],(Integer)args[6],(Integer)args[7],(String)args[8],(String)args[9],(String)args[10],"PENDING",Instant.EPOCH,null);
+    inserts++;operation=new MaintenanceService.Operation(UUID.fromString((String)args[0]),(String)args[1],(String)args[2],(Integer)args[3],(String)args[4],(LocalDate)args[5],(Integer)args[6],(Integer)args[7],(String)args[8],(String)args[9],(String)args[10],"PENDING",Instant.EPOCH,null,"PIN");
    }else if(!sql.startsWith("INSERT INTO audit_logs"))throw new AssertionError(sql);
    return 1;
   }

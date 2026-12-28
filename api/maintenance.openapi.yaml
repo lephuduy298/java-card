@@ -41,14 +41,14 @@ paths:
       - {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
     get:
       summary: Current snapshot and last 100 operations, respecting card scope
-      description: ADMIN all; OPERATOR own issued cards; AUDITOR only masked=true/message.
+      description: ADMIN only. USER reads its own linked card through customer.openapi.yaml.
       responses:
         '200': {description: 'snapshot (revision, fullName, birthDate, priorityCode, photoLength, observedAt), operations and evidenceLevel; or masked result'}
         '403': {description: Outside staff scope}
         '409': {description: Issuance not confirmed}
   /api/v1/card-operations:
     post:
-      summary: Create web PROFILE request, ADMIN or scoped OPERATOR
+      summary: Create web PROFILE request, ADMIN only
       description: Requires X-CSRF-TOKEN. Creator must claim at a terminal under the same staff identity.
       requestBody:
         required: true
@@ -123,6 +123,7 @@ paths:
                 fullName: {type: string}
                 birthDate: {type: string, format: date}
                 priorityCode: {type: integer, minimum: 0, maximum: 3}
+                phoneNumber: {type: string, nullable: true, description: Must match prepared PROFILE phone read back from card}
                 photoDigest: {type: string, pattern: '^[a-f0-9]{64}$'}
       responses:
         '200': {description: CONFIRMED operation, original confirmedAt preserved on replay}
@@ -148,5 +149,6 @@ components:
         fullName: {type: string, description: 'PROFILE only, NFC, 1..120 UTF-8 bytes'}
         birthDate: {type: string, format: date, description: PROFILE only, 1900..today in Vietnam}
         priorityCode: {type: integer, minimum: 0, maximum: 3}
+        phoneNumber: {type: string, nullable: true, description: Omit to preserve confirmed phone; use dedicated ADMIN phone-change API to change it}
         photoLength: {type: integer, minimum: 0, maximum: 2048}
         photoDigest: {type: string, description: PHOTO only, SHA-256 of prepared JPEG bytes}

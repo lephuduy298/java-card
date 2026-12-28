@@ -1,0 +1,130 @@
+openapi: 3.0.3
+info:
+  title: Counter-authorized simulated self-service top-up
+  version: 1.0.0
+  description: >-
+    Flyway V16. No customer PIN. Cash credit accepts either enabled ADMIN staff
+    or a provisioned counter device, always with enabled QUAY_DICH_VU terminal credentials.
+    Devices still require CSRF; issuance enrollment remains staff-only. Loopback delegation binds the
+    live web session, request UUID, card, amount and terminal; every delegated call rechecks them.
+    Card secrets never leave the applet in plaintext and are never returned by an API.
+servers: [{url: 'http://127.0.0.1:8080'}]
+security: [{staffSession: [], terminalId: [], terminalKey: []}]
+paths:
+  /api/v1/terminal/issuances/{id}/credit-authority:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      summary: Read issuer public key for the bound issuance
+      responses:
+        '200':
+          description: RSA-2048 public modulus, exponent fixed at 65537; no private material
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: {type: integer, enum: [1]}
+                  modulusHex: {type: string, pattern: '^[a-f0-9]{512}$'}
+        '403': {description: Wrong staff, issuance or terminal}
+  /api/v1/terminal/issuances/{id}/credit-enrollment:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Register card-generated key encrypted to the backend
+      description: >-
+        RSA-OAEP SHA-1/MGF1-SHA-1 envelope binds version, card handle, issuance UUID and AES-128
+        key. An existing enrollment accepts only identical ciphertext. A confirmed legacy card
+        cannot enroll. The response never contains a key or decrypted payload.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [envelopeHex]
+              properties:
+                envelopeHex: {type: string, pattern: '^[a-fA-F0-9]{512}$'}
+      responses:
+        '200': {description: Enrollment persisted, no response body}
+        '403': {description: Wrong staff or terminal}
+        '409': {description: Wrong envelope, binding or immutable enrollment}
+  /api/v1/terminal/top-ups/counter:
+    post:
+      security: [{staffSession: [], terminalId: [], terminalKey: []}, {terminalId: [], terminalKey: []}]
+      summary: Reserve a top-up after simulated transfer confirmation before writing the card
+      description: >-
+        Only enrolled cards. Website and kiosk confirmation use Da chuyen tien, with no QR or cash collection.
+        This is a local payment simulation, not bank transfer verification. First-use PIN-change state does not prevent credit.
+        Wallet snapshot, management state, existing pending work, card scope and UUID binding
+        remain enforced. Legacy intents cannot change authorization mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, cardHandle, expectedCounter, balanceBefore, amount]
+              properties:
+                id: {type: string, format: uuid}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                expectedCounter: {type: integer, minimum: 0, maximum: 32766}
+                balanceBefore: {type: integer, minimum: 0, maximum: 10000000}
+                amount: {type: integer, minimum: 1, maximum: 5000000}
+      responses:
+        '200': {description: Immutable TopUpService.Intent, status PENDING or existing result}
+        '400': {description: Invalid fields; PIN is an unknown field}
+        '403': {description: Staff, counter, scope or delegation denied}
+        '409': {description: Legacy card, conflicting intent, changed or busy wallet}
+  /api/v1/terminal/top-ups/{id}/authorize:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      security: [{staffSession: [], terminalId: [], terminalKey: []}, {terminalId: [], terminalKey: []}]
+      summary: Authorize this intent against the card challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [contextHex]
+              properties:
+                contextHex: {type: string, pattern: '^[a-fA-F0-9]{48}$'}
+      responses:
+        '200':
+          description: Canonical authorization80 plus AES-CMAC16
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payloadHex: {type: string, pattern: '^[a-f0-9]{192}$'}
+        '403': {description: Staff, counter, ownership or delegation denied}
+        '409': {description: Card context, intent state or authorization mode differs}
+  /api/v1/terminal/top-ups/{id}/counter-confirm:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      security: [{staffSession: [], terminalId: [], terminalKey: []}, {terminalId: [], terminalKey: []}]
+      summary: Verify authenticated card receipt and settle exactly once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [proofHex]
+              properties:
+                proofHex: {type: string, pattern: '^[a-fA-F0-9]{254}$'}
+      responses:
+        '200': {description: TopUpService.Intent SUCCESS or REJECTED; identical confirmation is idempotent}
+        '403': {description: Staff, counter, ownership or delegation denied}
+        '409': {description: Missing or invalid card authentication, binding or receipt}
+components:
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  securitySchemes:
+    staffSession: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}

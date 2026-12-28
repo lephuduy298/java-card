@@ -1,0 +1,463 @@
+openapi: 3.0.3
+info:
+  title: Transit passenger accounts
+  version: 1.0.0
+  description: |
+    ADMIN manages accounts and card links. USER accesses only its own current card.
+    Authentication is shared with foundation.openapi.yaml: GET /api/v1/auth/csrf,
+    POST /api/v1/auth/login, GET /api/v1/me, POST /api/v1/auth/logout.
+    Preserve TRANSPORT_SESSION cookies and refresh the CSRF token after login.
+    USER sessions cannot use administrative, bridge, or terminal APIs.
+security:
+  - sessionCookie: []
+paths:
+  /api/v1/customer/card-events:
+    get:
+      summary: Read confirmed card uses belonging to the current passenger and linked card
+      description: |
+        Read-only notification feed for Android. Events are inserted atomically with a
+        confirmed TOP_UP, RENEW or TRIP receipt, including signed/confirmed rejections.
+        Reading card status or preparing an operation does not create an event.
+        The recipient is fixed when the receipt is confirmed; a replacement owner cannot
+        see the previous owner's events. No historical data is backfilled by V26.
+        Omit after/cardId for an initial baseline: items is empty, reset=true, cursor is
+        the latest visible counter. Subsequent calls send the same cardId and cursor as after.
+        cardId binds the cursor, never selects another card. A changed link resets the feed.
+        Counter ordering is per card under the financial card lock, avoiding gaps caused by
+        global auto-increment IDs committing out of order across unrelated cards.
+      parameters:
+        - {name: cardId, in: query, schema: {type: string, format: uuid}}
+        - {name: after, in: query, schema: {type: integer, minimum: 0, maximum: 32767}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Private feed; Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, cardId, cursor, latestCounter, reset, hasMore, items]
+                properties:
+                  accountId: {type: integer, format: int64}
+                  cardId: {type: string, format: uuid, nullable: true}
+                  cardCode: {type: string, nullable: true}
+                  cursor: {type: integer}
+                  latestCounter: {type: integer}
+                  reset: {type: boolean}
+                  hasMore: {type: boolean}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer, format: int64}
+                        requestId: {type: string, format: uuid}
+                        counter: {type: integer}
+                        kind: {type: string, enum: [TOP_UP, RENEW, TRIP]}
+                        status: {type: string, enum: [SUCCESS, REJECTED]}
+                        amount: {type: integer, format: int64}
+                        balanceAfter: {type: integer, format: int64}
+                        route: {type: integer, nullable: true}
+                        station: {type: integer, nullable: true}
+                        paymentMethod: {type: string}
+                        reason: {type: string}
+                        createdAt: {type: string, format: date-time}
+        '400': {description: Invalid cursor or page size}
+        '401': {description: Session expired or revoked; stop background monitoring}
+        '403': {description: USER required; stop background monitoring}
+  /api/v1/customer/shop:
+    get:
+      summary: Read the linked card live through the local simulator bridge
+      description: |
+        Returns a five-minute preview bound to the account and card, the live balance,
+        discounted prices and automatically calculated 30-day pass periods.
+        bookingDate and passes come from the same live preview; web ADMIN and USER use
+        the same action-label rule for register, renew, and register the next period.
+        Uses the configured loopback bridge on the backend machine; no terminal credential
+        or delegation token is returned to the passenger.
+      responses:
+        '200':
+          description: Live card and available wallet-paid products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [previewId, cardCode, balance, products, paymentMethod, bookingDate, passes]
+                properties:
+                  previewId: {type: string, format: uuid}
+                  cardCode: {type: string}
+                  balance: {type: integer, format: int64}
+                  paymentMethod: {type: string, enum: [WALLET]}
+                  bookingDate: {type: string, format: date}
+                  passes:
+                    type: array
+                    items:
+                      type: object
+                      required: [scope, start, end]
+                      properties:
+                        scope: {type: integer, minimum: 1, maximum: 3}
+                        start: {type: string, format: date}
+                        end: {type: string, format: date}
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        scope: {type: integer, minimum: 1, maximum: 3}
+                        name: {type: string}
+                        fee: {type: integer, format: int64}
+                        basePrice: {type: integer, format: int64}
+                        start: {type: string, format: date}
+                        end: {type: string, format: date}
+        '401': {description: Sign in required}
+        '403': {description: USER required}
+        '409': {description: No linked card, busy reader, wrong card or unsupported card}
+        '503': {description: Local JavaFX bridge is unavailable}
+  /api/v1/customer/top-ups:
+    post:
+      summary: Immediately credit the linked simulator card with simulated money
+      description: |
+        Refresh CSRF and preserve the exact UUID and payload across timeouts and retries.
+        SUCCESS requires the issuer-verified card receipt already committed on the backend.
+        This is simulation only, with no bank transfer, staff cash collection or payment queue.
+        An uncertain HTTP outcome must be retried with the same UUID, never a new credit.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, amount]
+              properties:
+                id: {type: string, format: uuid}
+                amount: {type: integer, format: int64, minimum: 1, maximum: 5000000}
+      responses:
+        '200':
+          description: Verified financial result or definitive failure before writing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseResult'}
+        '400': {description: Invalid amount or unsupported fields}
+        '401': {description: Sign in required}
+        '403': {description: USER, CSRF and ownership required}
+        '409': {description: UUID conflict or uncertain result; retry the exact original request}
+        '503': {description: Reader did not respond; retry the exact original request}
+  /api/v1/customer/pass-purchases:
+    post:
+      summary: Immediately buy or renew a pass by debiting the linked card wallet
+      description: |
+        Price, scope and automatic start must match the live preview. Backend fixes
+        feeConfirmed=false and allowWallet=true. Cash or caller-selected card/terminal
+        fields are rejected. A completed request is idempotent across sessions and devices.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, previewId, scope, start, expectedFee]
+              properties:
+                id: {type: string, format: uuid}
+                previewId: {type: string, format: uuid}
+                scope: {type: integer, minimum: 1, maximum: 3}
+                start: {type: string, format: date}
+                expectedFee: {type: integer, format: int64, minimum: 0, maximum: 10000000}
+      responses:
+        '200':
+          description: Verified purchase or rejection, or definitive prewrite failure
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PurchaseResult'}
+        '400': {description: Invalid product or attempt to supply cash or another card}
+        '401': {description: Sign in required}
+        '403': {description: USER, CSRF and ownership required}
+        '409': {description: Conflicting or uncertain operation; preserve original UUID}
+        '503': {description: Reader did not respond; preserve original UUID}
+  /api/v1/customer/card:
+    get:
+      summary: USER reads the card linked to the authenticated account
+      description: |
+        Accepts no card identifier. Ownership is resolved on the server for every request.
+        A missing link returns HTTP 200 with card null. Wallet and travel are synchronized
+        server snapshots, not a live NFC/card read. Missing wallet data is null, not zero.
+      responses:
+        '200':
+          description: Own card and optional synchronized wallet and pass data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [card]
+                properties:
+                  card:
+                    type: object
+                    nullable: true
+                    properties:
+                      id: {type: string, format: uuid}
+                      cardHandle: {type: string}
+                      cardCode: {type: string}
+                      status: {type: string, enum: [CONFIRMED]}
+                      fullName: {type: string, nullable: true}
+                      birthDate: {type: string, format: date, nullable: true}
+                      priorityCode: {type: integer, nullable: true}
+                      phoneNumber: {type: string, nullable: true}
+                      managementStatus: {type: string, enum: [ACTIVE, SUSPENDED, LOST, RETIRED]}
+                  wallet:
+                    type: object
+                    nullable: true
+                    properties:
+                      counter: {type: integer}
+                      balance: {type: integer, format: int64}
+                      observedAt: {type: string, format: date-time}
+                  travel:
+                    type: object
+                    nullable: true
+                    properties:
+                      passScope: {type: integer}
+                      passStart: {type: string, format: date, nullable: true}
+                      passEnd: {type: string, format: date, nullable: true}
+                      observedAt: {type: string, format: date-time}
+                      passes:
+                        type: array
+                        nullable: true
+                        items:
+                          type: object
+                          properties:
+                            scope: {type: integer}
+                            start: {type: string, format: date}
+                            end: {type: string, format: date}
+                  dataSource: {type: string, enum: [SYNCED_SNAPSHOT]}
+        '401': {description: Missing, expired, disabled or revoked session}
+        '403': {description: USER role required}
+  /api/v1/admin/users/{userId}/card:
+    parameters:
+      - in: path
+        name: userId
+        required: true
+        schema: {type: integer, format: int64}
+    put:
+      summary: ADMIN links one confirmed card to an enabled USER
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cardCode]
+              additionalProperties: false
+              properties:
+                cardCode: {type: string, maxLength: 24}
+      responses:
+        '200': {description: Updated account; linking the same card is idempotent}
+        '400': {description: Invalid card code or request}
+        '401': {description: Authentication required}
+        '403': {description: ADMIN and CSRF required}
+        '404': {description: Account or card not found}
+        '409': {description: Account inactive, not USER, already linked, card unconfirmed, or card belongs to another account}
+    delete:
+      summary: ADMIN removes the current card link without deleting account or card
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      responses:
+        '200': {description: Updated account with card null; passenger access is removed immediately}
+        '401': {description: Authentication required}
+        '403': {description: ADMIN and CSRF required}
+        '404': {description: Account not found}
+  /api/v1/customer/transactions:
+    get:
+      summary: USER reads only the current linked card history
+      description: |
+        Includes top-ups, monthly passes and trips. The server resolves ownership;
+        supplying a card identifier does not change the result. Date filters are inclusive
+        in Asia/Ho_Chi_Minh and apply to createdAt. No linked card returns an empty page.
+        amount is the top-up amount, trip charge, or pass fee. Cash pass amount can be
+        nonzero while balanceBefore equals balanceAfter. Null amounts are unconfirmed.
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
+        - {in: query, name: size, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: kind, schema: {type: string, enum: [TOP_UP, RENEW, TRIP]}}
+        - {in: query, name: status, schema: {type: string, enum: [SUCCESS, REJECTED, PENDING, UNKNOWN]}}
+        - {in: query, name: from, schema: {type: string, format: date}}
+        - {in: query, name: to, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Bounded page without staff identity, authorization material or receipts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: {type: integer}
+                  size: {type: integer}
+                  total: {type: integer, format: int64}
+                  cardLinked: {type: boolean}
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Transaction'}
+        '400': {description: Invalid dates, filters or pagination}
+        '401': {description: Missing or expired session}
+        '403': {description: USER required}
+  /api/v1/customer/transactions/{kind}/{id}:
+    get:
+      summary: Read one transaction belonging to the current linked card
+      parameters:
+        - {in: path, name: kind, required: true, schema: {type: string, enum: [TOP_UP, RENEW, TRIP]}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Passenger transaction details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transaction'}
+        '400': {description: Invalid kind or ID}
+        '401': {description: Missing or expired session}
+        '403': {description: USER required}
+        '404': {description: Transaction absent or belongs to another card}
+  /api/v1/customer/passes:
+    get:
+      summary: Read all synchronized monthly pass periods with server-calculated status
+      responses:
+        '200':
+          description: Status is calculated against today in Asia/Ho_Chi_Minh, not the handset clock
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cardLinked: {type: boolean}
+                  cardCode: {type: string, nullable: true}
+                  today: {type: string, format: date}
+                  timeZone: {type: string, enum: [Asia/Ho_Chi_Minh]}
+                  observedAt: {type: string, format: date-time, nullable: true}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        scope: {type: integer}
+                        name: {type: string}
+                        start: {type: string, format: date}
+                        end: {type: string, format: date}
+                        status: {type: string, enum: [ACTIVE, UPCOMING, EXPIRED]}
+        '401': {description: Missing or expired session}
+        '403': {description: USER required}
+  /api/v1/customer/catalog:
+    get:
+      summary: Read routes, stations, pass prices and the passenger's applicable discounts
+      description: |
+        Uses the same PricingService and route/station dataset as the administrative catalog.
+        Priority comes from the confirmed linked card profile. Unlinked users see base prices
+        with personalFare, category and discountPercent null, never an invented entitlement.
+      responses:
+        '200':
+          description: Current price version, category, passProducts and routes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: {type: integer}
+                  priorityCode: {type: integer, nullable: true}
+                  category: {type: string, nullable: true}
+                  passProducts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        scope: {type: integer}
+                        code: {type: string}
+                        name: {type: string}
+                        days: {type: integer}
+                        basePrice: {type: integer}
+                        discountPercent: {type: integer, nullable: true}
+                        personalFare: {type: integer, nullable: true}
+                  routes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer}
+                        code: {type: string}
+                        name: {type: string}
+                        baseFare: {type: integer}
+                        discountPercent: {type: integer, nullable: true}
+                        personalFare: {type: integer, nullable: true}
+                        stations:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: {type: integer}
+                              name: {type: string}
+        '401': {description: Missing or expired session}
+        '403': {description: USER required}
+  /api/v1/customer/password:
+    post:
+      summary: Change the account password and revoke all account sessions
+      description: |
+        Account password only, never the card PIN. New password must differ from the current
+        one, have at least 12 characters and at most 72 UTF-8 bytes. Current password must be
+        correct. A successful change increments auth_version, invalidates the current session
+        and expires TRANSPORT_SESSION. Other sessions are rejected on their next request.
+        Rate-limited per account. Passwords are never included in audit records or responses.
+      security:
+        - sessionCookie: []
+          csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: {type: string, format: password, writeOnly: true}
+                newPassword: {type: string, format: password, writeOnly: true, minLength: 8}
+      responses:
+        '204': {description: Changed successfully; clear local session and sign in again}
+        '400': {description: Incorrect current password or invalid new password}
+        '401': {description: Missing, expired or revoked session}
+        '403': {description: USER and CSRF required}
+        '429': {description: Too many password-change attempts}
+components:
+  schemas:
+    PurchaseResult:
+      type: object
+      required: [id, status, message]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [SUCCESS, REJECTED, FAILED]}
+        message: {type: string}
+        balanceAfter: {type: integer, format: int64}
+        paymentMethod: {type: string, enum: [SIMULATED, WALLET]}
+        reason: {type: string}
+    Transaction:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [TOP_UP, RENEW, TRIP]}
+        status: {type: string, enum: [SUCCESS, REJECTED, PENDING, UNKNOWN]}
+        amount: {type: integer, format: int64, nullable: true}
+        balanceBefore: {type: integer, format: int64}
+        balanceAfter: {type: integer, format: int64, nullable: true}
+        createdAt: {type: string, format: date-time}
+        confirmedAt: {type: string, format: date-time, nullable: true}
+        paymentMethod: {type: string, enum: [SIMULATED, COUNTER, CASH, WALLET, CARD]}
+        route: {type: integer, nullable: true}
+        station: {type: integer, nullable: true}
+  securitySchemes:
+    sessionCookie: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    csrfToken: {type: apiKey, in: header, name: X-CSRF-TOKEN}

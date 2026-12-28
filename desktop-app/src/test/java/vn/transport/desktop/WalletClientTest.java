@@ -12,7 +12,8 @@ class WalletClientTest {
   assertEquals(7,ApduCodec.status(new byte[]{2,1,5,7}).capabilities());
   assertEquals(3,ApduCodec.status(new byte[]{2,1,5,3}).capabilities());
   assertEquals(31,ApduCodec.status(new byte[]{2,1,5,31}).capabilities());
-  assertThrows(CardError.class,()->ApduCodec.status(new byte[]{2,1,5,63}));
+  assertEquals(63,ApduCodec.status(new byte[]{2,1,5,63}).capabilities());
+  assertThrows(CardError.class,()->ApduCodec.status(new byte[]{2,1,5,64}));
  }
  @Test void wireAmountAndReceiptAreValidated() throws Exception {
   UUID id=UUID.fromString("00112233-4455-6677-8899-aabbccddeeff");

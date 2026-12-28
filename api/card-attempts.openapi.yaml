@@ -1,0 +1,57 @@
+openapi: 3.0.3
+info:
+  title: Card attempt lifecycle
+  version: 1.0.0
+  description: >-
+    V20/V21. Failed unwritten attempts are discarded. Ambiguous card writes retain
+    their evidence for automatic reconciliation; final transaction history is preserved.
+servers: [{url: 'http://127.0.0.1:8080'}]
+paths:
+  /api/v1/card-attempts/by-card/{handle}:
+    get:
+      security: [{session: []}]
+      summary: Get the staff member's pending attempts for automatic reconciliation
+      parameters:
+        - {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+      responses:
+        '200': {description: 'Array of id/type/terminalId/writeStarted plus amount or action fields. No PIN, photo or profile payload.'}
+        '403': {description: Staff role or card scope denied}
+  /api/v1/card-attempts/{kind}/{id}/discard:
+    parameters: [{$ref: '#/components/parameters/kind'}, {$ref: '#/components/parameters/id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: Close an owned attempt only if no card write has started
+      responses:
+        '200': {description: 'id/status; DISCARDED is idempotent. Existing SUCCESS/REJECTED/CONFIRMED remains final history.'}
+        '403': {description: Staff role, ownership or CSRF denied}
+        '409': {description: 'WRITE_OUTCOME_PENDING; preserve evidence and reconcile instead of discarding'}
+  /api/v1/terminal/{kind}/{id}/begin-write:
+    parameters: [{$ref: '#/components/parameters/kind'}, {$ref: '#/components/parameters/id'}]
+    post:
+      security: [{grant: [], terminalId: [], terminalKey: []}, {session: [], csrf: [], terminalId: [], terminalKey: []}]
+      summary: Commit the write boundary before a card mutation
+      description: Requires the exact pending UUID, original actor and terminal. READ_PASS grants cannot begin writes. Customer device requests are subject to existing device endpoint and ownership restrictions.
+      responses:
+        '200': {description: 'id/status WRITE_STARTED; repeating the boundary is idempotent while pending'}
+        '403': {description: Grant or original actor/terminal differs}
+        '404': {description: Attempt no longer exists}
+        '409': {description: Attempt already ended}
+  /api/v1/terminal/{kind}/{id}/discard:
+    parameters: [{$ref: '#/components/parameters/kind'}, {$ref: '#/components/parameters/id'}]
+    post:
+      security: [{grant: [], terminalId: [], terminalKey: []}, {session: [], csrf: [], terminalId: [], terminalKey: []}]
+      summary: Close an unwritten attempt after bridge or counter failure
+      responses:
+        '200': {description: Same closure rules as the session endpoint; original terminal additionally required}
+        '403': {description: Grant, actor or terminal differs}
+        '409': {description: The write boundary was already crossed}
+components:
+  parameters:
+    kind: {name: kind, in: path, required: true, schema: {type: string, enum: [top-ups, travel-intents, card-operations]}}
+    id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    csrf: {type: apiKey, in: header, name: X-CSRF-TOKEN}
+    grant: {type: apiKey, in: header, name: X-Bridge-Grant}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}

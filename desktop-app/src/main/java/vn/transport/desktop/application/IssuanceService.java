@@ -23,7 +23,9 @@ public final class IssuanceService {
     public Issuance issueRequest(UUID request,char[] pin) throws Exception {
         Issuance reserved=null;boolean started=false;
         try {
-            pin(pin);reserved=backend.previewIssuance(request);var pending=journal.pending();
+            reserved=backend.previewIssuance(request);
+            if(reserved.pinChangeRequired()){Arrays.fill(pin,'\0');pin=InitialPinPolicy.initialPin();}
+            pin(pin);var pending=journal.pending();
             if(pending!=null) {
                 owner(pending);
                 if(reserved.photoOperationId()!=null&&pending.requestId().equals(reserved.photoOperationId())&&pending.digest().startsWith("MAINT:")) {
@@ -38,13 +40,15 @@ public final class IssuanceService {
             }
             var status=card.getStatus();
             if(status.version()!=2||status.lifecycle()!=0)throw new IllegalStateException("Cần thẻ trống. Nếu đã gửi INITIALIZE, dùng Đối chiếu phiếu chờ.");
+            if(reserved.phoneNumber()!=null&&!card.supportsPhone())throw new IllegalStateException("Thẻ chưa hỗ trợ SĐT. Dùng CAP mới trên thẻ thử trống; chưa gửi lệnh ghi hoặc cấp khóa.");
             if(!reserved.status().equals("ISSUING"))throw new IllegalStateException("Phiếu chưa rõ kết quả, không tự ghi thẻ trống.");
             if(pending==null)pending=journal.start(reserved.clientRequestId(),"ISSUE:WEB:"+request,backend.base(),backend.actor(),backend.terminalId());
             if(pending.state().equals("WRITE_STARTED"))throw new IllegalStateException("Đã bắt đầu ghi, không gửi lại INITIALIZE.");
             journal.state(pending.requestId(),"RESERVED");
             if(card.getStatus().lifecycle()!=0)throw new IllegalStateException("Thẻ đã thay đổi; cần đối chiếu.");
+            provisionCredit(reserved);
             journal.state(pending.requestId(),"WRITE_STARTED");started=true;
-            card.initialize(reserved.cardHandle(),reserved.id(),reserved.cardCode(),reserved.fullName(),reserved.birthDate(),reserved.priorityCode(),pin.clone());
+            card.initialize(reserved.cardHandle(),reserved.id(),reserved.cardCode(),reserved.fullName(),reserved.birthDate(),reserved.priorityCode(),pin.clone(),reserved.phoneNumber());
             return finishPhoto(confirm(reserved,pin),pin);
         }catch(Exception e){if(started&&reserved!=null)backend.uncertain(reserved);throw e;}
         finally{Arrays.fill(pin,'\0');try{card.endSession();}catch(vn.transport.desktop.card.client.CardError ignored){}}
@@ -72,11 +76,13 @@ public final class IssuanceService {
             owner(p);
             if(!p.digest().equals(digest)||p.state().equals("WRITE_STARTED")) throw new IllegalStateException("Có phiếu chờ khác hoặc kết quả chưa rõ. Dùng Đối chiếu phiếu chờ.");
             reserved=backend.reserve(p.requestId(),name,birth,priority);
+            if(reserved.phoneNumber()!=null&&!card.supportsPhone())throw new IllegalStateException("Thẻ chưa hỗ trợ SĐT. Dùng CAP mới trên thẻ thử trống; chưa gửi lệnh ghi hoặc cấp khóa.");
             if(!reserved.status().equals("ISSUING")) throw new IllegalStateException("Phiếu không còn ở trạng thái được ghi mới; cần đối chiếu.");
             journal.state(p.requestId(),"RESERVED");
             status=card.getStatus(); if(status.version()!=2||status.lifecycle()!=0) throw new IllegalStateException("Thẻ đã thay đổi; giữ phiếu để đối chiếu.");
+            provisionCredit(reserved);
             journal.state(p.requestId(),"WRITE_STARTED"); started=true;
-            card.initialize(reserved.cardHandle(),reserved.id(),reserved.cardCode(),reserved.fullName(),reserved.birthDate(),reserved.priorityCode(),pin.clone());
+            card.initialize(reserved.cardHandle(),reserved.id(),reserved.cardCode(),reserved.fullName(),reserved.birthDate(),reserved.priorityCode(),pin.clone(),reserved.phoneNumber());
             return confirm(reserved,pin);
         } catch(Exception ex) { if(started&&reserved!=null) backend.uncertain(reserved); throw ex; }
         finally { Arrays.fill(pin,'\0'); }
@@ -92,19 +98,25 @@ public final class IssuanceService {
                 if(p.state().equals("WRITE_STARTED")) throw new IllegalStateException("Phiếu đã bắt đầu ghi nhưng thẻ hiện tại trống. Cần đúng thẻ gốc; không tự phát hành lại.");
                 journal.state(p.requestId(),"RESERVED"); return reserved;
             }
+            if(reserved.pinChangeRequired()){Arrays.fill(pin,'\0');pin=InitialPinPolicy.initialPin();}
             pin(pin); Issuance ack=confirm(reserved,pin);return p.digest().startsWith("ISSUE:WEB:")?finishPhoto(ack,pin):ack;
         } finally { Arrays.fill(pin,'\0'); }
     }
     private Issuance confirm(Issuance reserved,char[] pin) throws Exception {
         var identity=card.identity();
         if(!identity.cardHandle().equals(reserved.cardHandle())||!identity.issuanceId().equals(reserved.id())) throw new IllegalStateException("Đây không phải thẻ gốc của phiếu. Không gửi PIN.");
+        if(card.counterCreditFeature()==1)backend.enrollCredit(reserved.id(),card.counterCreditEnvelope());
         card.verifyPin(pin.clone()); var profile=card.readProfile();
-        if(!profile.cardId().equals(reserved.cardCode())||!profile.name().equals(reserved.fullName())||!Objects.equals(profile.birthDate(),reserved.birthDate())||profile.priorityCode()!=reserved.priorityCode())
+        if(!profile.cardId().equals(reserved.cardCode())||!profile.name().equals(reserved.fullName())||!Objects.equals(profile.birthDate(),reserved.birthDate())||profile.priorityCode()!=reserved.priorityCode()||!Objects.equals(profile.phoneNumber(),reserved.phoneNumber()))
             throw new IllegalStateException("Hồ sơ thẻ không khớp; giữ phiếu để đối chiếu.");
         Issuance ack=backend.confirm(reserved,profile);
         if(!ack.status().equals("CONFIRMED")) throw new IllegalStateException("Chưa nhận ACK xác nhận.");
         journal.complete(reserved.clientRequestId());
         try { card.endSession(); } catch(vn.transport.desktop.card.client.CardError ignored) { }
         return ack;
+    }
+    private void provisionCredit(Issuance reserved)throws Exception{
+        if(card.counterCreditFeature()<0)return;
+        String envelope=card.enrollCounterCredit(backend.creditAuthority(reserved.id()),reserved.cardHandle(),reserved.id());backend.enrollCredit(reserved.id(),envelope);
     }
 }

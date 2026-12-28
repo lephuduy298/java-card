@@ -1,0 +1,52 @@
+@if(auth.hasRole('ADMIN')){<a class="text-link detail-back" routerLink="/cards">← Danh sách thẻ</a>}@else{<a class="text-link detail-back" routerLink="/overview">← Tổng quan</a>}
+<div class="page-heading detail-heading"><div><h1>Chi tiết thẻ</h1><p class="muted">Thông tin và dịch vụ thẻ trong cùng một nơi.</p></div><button class="button-secondary" (click)="load()" [disabled]="loading()">Làm mới</button></div>
+@if(error()){<p class="error-message" role="alert">{{error()}}</p>}
+@if(card();as c){
+ <section class="panel card-identity" [class.card-identity-locked]="cardLocked()" aria-label="Thông tin chủ thẻ">
+   <div class="identity-photo">@if(photoAvailable()){<img [src]="photoUrl(c)" alt="Ảnh chân dung chủ thẻ" (error)="photoAvailable.set(false)">}@else{<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#8aa3ac" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><small>Chưa có ảnh để hiển thị.</small>}</div>
+  <div class="identity-content"><span class="eyebrow">{{c.cardCode}}</span><h2>{{profile()?.fullName || c.fullName}}</h2><div class="identity-meta"><span>{{priorityLabel(profile()?.priorityCode ?? c.priorityCode)}}</span><span class="badge" [class.badge-locked]="cardLocked()" [class.badge-ready]="c.status==='CONFIRMED'&&!isLost()&&!cardLocked()&&!managementPending()">{{isLost()?'Báo mất':cardLocked()?'Bị khóa':managementPending()?'Tạm ngưng':stateLabel(c.status)}}</span></div></div>
+  @if(c.status==='CONFIRMED'&&canUseCard()&&canOpenAction('topup')){
+   <div class="identity-actions"><button class="button-primary" [attr.aria-expanded]="action()==='topup'" aria-controls="card-actions" (click)="openAction('topup')">Nạp tiền</button><button class="button-secondary" [attr.aria-expanded]="action()==='pass'" aria-controls="card-actions" (click)="openAction('pass')">Đăng ký vé tháng</button></div>
+  }
+ @if(cardLocked()){
+  <section class="pin-lock-notice" role="status" aria-label="Thẻ bị khóa">
+   <span class="pin-lock-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span>
+   <div class="pin-lock-content"><strong>Thẻ đã bị khóa</strong><p>Đã nhập sai PIN 5 lần. @if(canWrite()){Mở khóa tại mục Trạng thái quản lý bên dưới.}@else{Vui lòng mang thẻ đến quầy để được mở khóa.}</p></div>
+   @if(pinStatus()?.observedAt){<div class="pin-lock-time"><span>Ghi nhận gần nhất</span><time [attr.datetime]="pinStatus()!.observedAt">{{pinStatus()!.observedAt|date:'dd/MM/yyyy · HH:mm':'+0700'}}</time></div>}
+  </section>
+ }
+ </section>
+ <div class="detail-tabs" role="tablist" aria-label="Chi tiết thẻ" (keydown)="tabKey($event)">
+  @for(t of tabs;track t.id){<button type="button" role="tab" [id]="'tab-'+t.id" [attr.aria-selected]="tab()===t.id" [attr.aria-controls]="'panel-'+t.id" [tabIndex]="tab()===t.id?0:-1" (click)="selectTab(t.id)">{{t.label}}</button>}
+ </div>
+ <div role="tabpanel" id="panel-info" aria-labelledby="tab-info" [hidden]="tab()!=='info'">
+  <section class="panel detail-information" [hidden]="action()==='edit'&&canUseCard()"><div class="panel-heading"><h2>Thông tin thẻ</h2>@if(c.status==='CONFIRMED'&&canUseCard()&&canWrite()){<button class="button-secondary" [attr.aria-expanded]="action()==='edit'" aria-controls="card-actions" (click)="openAction('edit')">Chỉnh sửa thông tin</button>}</div>
+   <dl class="card-detail detail-fields"><div><dt>Số điện thoại</dt><dd>{{profile()?.phoneNumber || c.phoneNumber || 'Chưa có'}}</dd></div><div><dt>Ngày sinh</dt><dd>{{(profile()?.birthDate || c.birthDate) ? ((profile()?.birthDate || c.birthDate)|date:'dd/MM/yyyy') : 'Đã ẩn'}}</dd></div><div><dt>Ngày phát hành</dt><dd>{{c.confirmedAt ? (c.confirmedAt|date:'dd/MM/yyyy HH:mm':'+0700') : 'Chưa phát hành'}}</dd></div></dl>
+   @if(c.status==='CONFIRMED'){
+    <div class="card-summary-grid"><div class="card-summary-item"><h3>Số dư đã đồng bộ</h3><strong>{{overviewLoading()?'Đang tải…':walletMasked()?'Đã ẩn':walletUnavailable()?'Chưa có dữ liệu':(wallet()?.balance??0)===0?'0đ':money(wallet()!.balance)}}</strong>@if(wallet();as w){<small>{{w.observedAt|date:'dd/MM/yyyy HH:mm':'+0700'}}</small>}</div><div class="card-summary-item"><h3>Vé tháng</h3>@if(travelMasked()){<p>Đã ẩn theo quyền tài khoản.</p>}@else{@for(p of passes();track $index){<p><strong>{{scopeName(p.scope)}}</strong><small>{{p.start|date:'dd/MM/yyyy'}} – {{p.end|date:'dd/MM/yyyy'}}</small></p>}@empty{<p>{{overviewLoading()?'Đang tải…':travelUnavailable()?'Chưa tải được thông tin vé.':'Chưa có vé được đăng ký'}}</p>}}</div></div>
+    <app-card-management [cardId]="c.id" [owner]="c.createdBy || ''" [pinLocked]="cardLocked()" (unlockRequested)="openAction($event?'pin':'unlock')"/>
+   }
+  </section>
+  @if(c.status==='CONFIRMED'&&isLost()&&canWrite()){<app-lost-card-reissue [handle]="c.cardHandle" [cardCode]="c.cardCode" [balance]="wallet()?.balance??null" [observedAt]="wallet()?.observedAt??null" [passes]="passes()" (completed)="serviceConfirmed(c)"/>}
+  @if(c.status==='CONFIRMED'&&canUseCard()&&canWrite()){
+   <app-card-account [handle]="c.cardHandle" (confirmed)="maintenanceConfirmed(c)"/>
+  }
+  @if(c.status==='CONFIRMED'&&(canUseCard()||canAdministerLock())&&canOpenAction(action())){
+   <section id="card-actions" [hidden]="!action()" [class.edit-action-panel]="action()==='edit'" class="panel detail-action-panel" aria-label="Thao tác thẻ" tabindex="-1">
+    <div class="panel-heading"><h2>{{actionTitle()}}</h2><button class="button-quiet" (click)="closeAction()" [disabled]="actionBusy()" aria-label="Đóng thao tác thẻ">Đóng ✕</button></div>
+    @if(canWrite()){
+     @if(action()==='topup'){<app-web-top-up [handle]="c.cardHandle" [cardCode]="c.cardCode" (confirmed)="serviceConfirmed(c)"/>}
+     @if(action()==='edit'){<app-card-maintenance [handle]="c.cardHandle" [photoUrl]="photoAvailable()?photoUrl(c):null" (confirmed)="maintenanceConfirmed(c)"/>}
+     @if(action()==='pass'){<app-web-card-action [handle]="c.cardHandle" kind="PASS" (confirmed)="serviceConfirmed(c)" (topUpRequested)="openAction('topup')"/>}
+     @if(action()==='unlock'){<app-web-card-action [handle]="c.cardHandle" kind="UNLOCK_PIN" (confirmed)="serviceConfirmed(c)"/>}
+     @if(action()==='pin'){<app-web-card-action [handle]="c.cardHandle" kind="RESET_PIN" (confirmed)="serviceConfirmed(c)"/>}
+    }@else{
+     @if(action()==='topup'){<app-customer-card-action [handle]="c.cardHandle" kind="TOP_UP" (confirmed)="serviceConfirmed(c)"/>}
+     @if(action()==='pass'){<app-customer-card-action [handle]="c.cardHandle" kind="PASS" (confirmed)="serviceConfirmed(c)" (topUpRequested)="openAction('topup')"/>}
+    }
+   </section>
+  }
+ </div>
+ <div role="tabpanel" id="panel-transactions" aria-labelledby="tab-transactions" [hidden]="tab()!=='transactions'">@if(tab()==='transactions'&&c.status==='CONFIRMED'){<app-card-travel [handle]="c.cardHandle"/>}@else if(c.status!=='CONFIRMED'){<p class="empty-state">Thẻ chưa phát hành nên chưa có giao dịch.</p>}</div>
+ <div role="tabpanel" id="panel-topups" aria-labelledby="tab-topups" [hidden]="tab()!=='topups'">@if(tab()==='topups'&&c.status==='CONFIRMED'){<app-card-wallet [handle]="c.cardHandle"/>}@else if(c.status!=='CONFIRMED'){<p class="empty-state">Thẻ chưa phát hành nên chưa có lịch sử nạp tiền.</p>}</div>
+} @else if(loading()){<p class="empty-state" role="status">Đang tải chi tiết…</p>}

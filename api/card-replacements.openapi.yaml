@@ -1,0 +1,143 @@
+openapi: 3.0.3
+info:
+  title: Lost-card reissue and restoration
+  version: 2.0.0
+  description: |
+    ADMIN starts from a LOST card. A frozen server snapshot is restored once to a newly issued chip.
+    The existing account is relinked only after authenticated chip proof; password and login remain.
+    Unresolved operations and changed financial snapshots block completion. Historical snapshots stay on
+    the lost card; no sale/top-up is fabricated. Flyway V32; V29 receipts remain historical.
+security:
+  - session: []
+    csrf: []
+paths:
+  /api/v1/admin/cards/{handle}/reissue:
+    parameters: [{$ref: '#/components/parameters/Handle'}]
+    get:
+      summary: ADMIN reads the durable current request, or null
+      responses:
+        '200': {description: Reissue or null, content: {application/json: {schema: {$ref: '#/components/schemas/Reissue'}}}}
+        '403': {description: ADMIN required}
+    post:
+      summary: Freeze source data and prepare a new card from the LOST card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, reason, ownershipVerified, snapshotConfirmed]
+              properties:
+                id: {type: string, format: uuid}
+                reason: {type: string, minLength: 3, maxLength: 500}
+                ownershipVerified: {type: boolean, enum: [true]}
+                snapshotConfirmed: {type: boolean, enum: [true]}
+      responses:
+        '200': {description: Prepared request or identical retry, content: {application/json: {schema: {$ref: '#/components/schemas/Reissue'}}}}
+        '400': {description: Missing verification or invalid reason}
+        '403': {description: ADMIN and CSRF required}
+        '409': {description: Not LOST, unresolved operations, unknown snapshot, changed account, or another request already exists}
+  /api/v1/admin/cards/{handle}/reissue/snapshot:
+    parameters: [{$ref: '#/components/parameters/Handle'}]
+    get:
+      summary: ADMIN previews balance, non-expired periods and observation time
+      description: An unused card with no financial intents is known to hold zero; a missing snapshot after any financial intent is rejected.
+      responses:
+        '200':
+          description: Source snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counter: {type: integer}
+                  balance: {type: integer, format: int64}
+                  passes: {type: array, items: {type: object}}
+                  observedAt: {type: string, format: date-time}
+        '403': {description: ADMIN required}
+        '409': {description: Not LOST, pending operations or missing financial evidence}
+  /api/v1/terminal/issuances/{id}/reissue:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Read this issuance's reissue using its bound ADMIN delegation and counter credential
+      responses:
+        '200': {description: Reissue, content: {application/json: {schema: {$ref: '#/components/schemas/Reissue'}}}}
+        '403': {description: Wrong ADMIN, grant or terminal}
+  /api/v1/terminal/issuances/{id}/reissue-authorize:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      summary: Bind kind-8 authority to the new chip, frozen content, nonce and request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contextHex]
+              properties:
+                contextHex: {type: string, pattern: '^[a-fA-F0-9]{46}$'}
+      responses:
+        '200':
+          description: Exact authorization and command
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorizationHex: {type: string}
+                  commandHex: {type: string}
+        '403': {description: Wrong delegation or terminal}
+        '409': {description: Unconfirmed/changed card or source, completed request or changed account}
+  /api/v1/terminal/issuances/{id}/reissue-confirm:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      summary: Verify durable chip proof, commit new snapshot, relink account, revoke sessions/codes and activate new card atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proofHex]
+              properties:
+                proofHex: {type: string, pattern: '^[a-fA-F0-9]{254}$'}
+      responses:
+        '200': {description: Confirmed request or identical proof replay, content: {application/json: {schema: {$ref: '#/components/schemas/Reissue'}}}}
+        '403': {description: Wrong delegation or terminal}
+        '409': {description: Invalid proof, changed source or changed ownership}
+  /api/v1/admin/users/{userId}/card-replacements:
+    parameters: [{name: userId, in: path, required: true, schema: {type: integer, format: int64}}]
+    post:
+      deprecated: true
+      summary: Retired old relinking-only flow
+      responses:
+        '410': {description: Use reissue from the LOST card detail}
+  /api/v1/admin/users/{userId}/card-replacements/{id}/recovery-code:
+    parameters: [{name: userId, in: path, required: true, schema: {type: integer, format: int64}}, {$ref: '#/components/parameters/Id'}]
+    post:
+      deprecated: true
+      summary: Retired; issue recovery code from the currently linked card's account panel
+      responses:
+        '410': {description: Old flow retired}
+components:
+  parameters:
+    Handle: {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    Reissue:
+      type: object
+      nullable: true
+      properties:
+        id: {type: string, format: uuid}
+        oldCardHandle: {type: string}
+        newCard: {$ref: './issuance.openapi.yaml#/components/schemas/Card'}
+        status: {type: string, enum: [PENDING, CONFIRMED]}
+        userId: {type: integer, format: int64, nullable: true}
+        balance: {type: integer, format: int64}
+        passes: {type: array, items: {type: object, properties: {scope: {type: integer}, start: {type: string, format: date}, end: {type: string, format: date}}}}
+        sourceObservedAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    csrf: {type: apiKey, in: header, name: X-CSRF-TOKEN}

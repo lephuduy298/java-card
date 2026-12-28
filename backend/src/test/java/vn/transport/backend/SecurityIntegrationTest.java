@@ -23,14 +23,15 @@ class SecurityIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     @Autowired PasswordEncoder encoder;
+    @Autowired org.springframework.beans.factory.config.AutowireCapableBeanFactory beanFactory;
     private static final String PASSWORD="Test-only-password-2026";
     @BeforeAll void fixtures() {
         String schema=jdbc.queryForObject("SELECT DATABASE()",String.class);
         if (!"transport_admin_test".equals(schema)) throw new IllegalStateException("Tests require isolated transport_admin_test schema");
         jdbc.update("DELETE FROM user_roles"); jdbc.update("DELETE FROM users"); jdbc.update("DELETE FROM audit_logs");
         String hash=encoder.encode(PASSWORD);
-        for(String role:new String[]{"ADMIN","OPERATOR","AUDITOR"}) {
-            String username=role.toLowerCase();
+        for(String username:new String[]{"admin","operator","auditor"}) {
+            String role=username.equals("admin")?"ADMIN":"USER";
             jdbc.update("INSERT INTO users(username,display_name,password_hash) VALUES(?,?,?)",username,"Nhân viên "+role,hash);
             jdbc.update("INSERT INTO user_roles(user_id,role_name) SELECT id,? FROM users WHERE username=?",role,username);
         }
@@ -52,7 +53,7 @@ class SecurityIntegrationTest {
     }
     @Test void migrationRunsOnceAndHasOnlyFoundationTables() {
         assertEquals(1L,jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE version='1' AND success=1",Long.class));
-        assertEquals(3L,jdbc.queryForObject("SELECT COUNT(*) FROM roles",Long.class));
+        assertEquals(2L,jdbc.queryForObject("SELECT COUNT(*) FROM roles WHERE name IN ('ADMIN','USER')",Long.class));
         assertTrue(jdbc.queryForList("SHOW TABLES",String.class).contains("audit_logs"));
     }
     @Test void publicHealthAndUnauthorizedRequests() throws Exception {
@@ -87,7 +88,7 @@ class SecurityIntegrationTest {
     @Test void operatorAndAuditorCannotReadAdminApiDirectly() throws Exception {
         for(String role:new String[]{"operator","auditor"}) {
             Session s=login(role);
-            mvc.perform(get("/api/v1/system/status").session(s.session())).andExpect(status().isOk());
+            mvc.perform(get("/api/v1/system/status").session(s.session())).andExpect(status().isForbidden());
             mvc.perform(get("/api/v1/admin/users").session(s.session())).andExpect(status().isForbidden());
         }
     }
@@ -122,8 +123,10 @@ class SecurityIntegrationTest {
         mvc.perform(get("/api/v1/transactions").session(s.session())).andExpect(status().isOk()).andExpect(jsonPath("items").isArray());
     }
     private vn.transport.backend.identity.AdminBootstrap bootstrap(boolean enabled, String name, String password) {
-        return new vn.transport.backend.identity.AdminBootstrap(jdbc,encoder,enabled,name,password,
+        var bootstrap=new vn.transport.backend.identity.AdminBootstrap(jdbc,encoder,enabled,name,password,
             "127.0.0.1","jdbc:mysql://127.0.0.1:3307/transport_admin_test");
+        beanFactory.autowireBean(bootstrap);
+        return bootstrap;
     }
     @Test @org.springframework.transaction.annotation.Transactional
     void initializesAdminOnceWithHashAndRoleEvenWhenOtherUsersExist() throws Exception {
@@ -144,7 +147,7 @@ class SecurityIntegrationTest {
         String before=jdbc.queryForObject("SELECT password_hash FROM users WHERE username='operator'",String.class);
         bootstrap(true,"operator","Admin@123456").run(null);
         assertEquals(before,jdbc.queryForObject("SELECT password_hash FROM users WHERE username='operator'",String.class));
-        assertEquals("OPERATOR",jdbc.queryForObject("SELECT role_name FROM user_roles ur JOIN users u ON ur.user_id=u.id WHERE u.username='operator'",String.class));
+        assertEquals("USER",jdbc.queryForObject("SELECT role_name FROM user_roles ur JOIN users u ON ur.user_id=u.id WHERE u.username='operator'",String.class));
     }
     @Test @org.springframework.transaction.annotation.Transactional
     void disabledOrInvalidBootstrapDoesNotCreateAccount() {
@@ -159,9 +162,9 @@ class SecurityIntegrationTest {
             "admin","Admin@123456","127.0.0.1","jdbc:mysql://db.example.test:3306/transport_admin"));
     }
     @Test void statusReportsActualSchemaAndNoInventedCardMetrics() throws Exception {
-        Session s=login("auditor");
+        Session s=login("admin");
         mvc.perform(get("/api/v1/system/status").session(s.session())).andExpect(status().isOk())
-            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("11"))
+            .andExpect(jsonPath("database").value("CONNECTED")).andExpect(jsonPath("schemaVersion").value("26"))
             .andExpect(jsonPath("modules[1].status").value("READY")).andExpect(jsonPath("balance").doesNotExist());
     }
 }

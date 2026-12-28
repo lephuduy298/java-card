@@ -1,5 +1,39 @@
 # Triển khai thẻ vé giao thông công cộng bằng Java Card
 
+## Cấu hình chạy hiện tại: mã hóa, DB và tài khoản ban đầu
+
+Chạy backend, web và JavaFX như bình thường. Backend mặc định bật `local-encrypted`, giữ thông tin `DB_*` ban đầu trên `transport_admin:3306` và tài khoản demo `admin` / `Admin@123456`. Không cần cấu hình profile hoặc dùng tài khoản DB mới. Giữ nguyên file khóa đang có; không chạy lại script xóa DB.
+
+```powershell
+./tools/backend.ps1 run
+./tools/web.ps1 run
+./tools/desktop.ps1 run
+```
+
+Mỗi lệnh ở một terminal; hoặc Run `TransportBackendApplication`, npm `start`, `DesktopLauncher` trong IDE. Website ở http://127.0.0.1:4200; backend8080; JavaFX bridge18768 tự khởi động VM thẻ mô phỏng riêng19225 và nạp CAP nếu chưa có VM, không kết nối phiên PC/SC JCIDE gốc. VM mới chứa thẻ chưa phát hành; phát hành thẻ mới trên web để dùng PIN. Xem [cách chạy](docs/65-chay-binh-thuong-ma-hoa-db-va-tai-khoan-cu.md) và [tự khởi động VM riêng](docs/66-tu-khoi-dong-vm-jcide-rieng.md). Các phần bên dưới ghi lại lịch sử phát triển; các mô tả mã hóa chưa triển khai/cổng bridge8765 không còn là cấu hình chạy mặc định hiện tại.
+
+## Thông báo Android khi thẻ được sử dụng
+
+App đã có [thông báo sử dụng thẻ](docs/51-thong-bao-su-dung-the-android.md) khi nạp tiền, mua vé hoặc quẹt tại trạm, kể cả thao tác từ web/quầy. Chế độ demo dùng dịch vụ theo dõi nền có thông báo thường trực; backend thêm V26, không cần thay CAP riêng cho thông báo.
+
+## USER nạp tiền và mua vé trên web/Android
+
+ADMIN có thể [cấp lại thẻ và khôi phục tài khoản cũ](docs/68-cap-lai-the-va-khoi-phuc-tai-khoan.md) tại trang Tài khoản. Thao tác giữ nguyên tài khoản, báo mất thẻ cũ và đổi liên kết; không tự chuyển số dư/vé sang thẻ mới.
+
+Webadmin dùng chung màn hình ADMIN cho cả hai role; USER chỉ xem và thao tác với dữ liệu của mình. Xem [giao diện chung và phân quyền](docs/67-webadmin-dung-chung-admin-user.md).
+
+Đã bổ sung nạp tiền mô phỏng trực tiếp vào thẻ và mua/gia hạn vé chỉ trừ ví cho USER trên cả web và Android, dùng backend điều phối bridge JavaFX đang kết nối JCIDE. Không có bước chờ cộng tiền. Xem [hướng dẫn sử dụng và kiểm thử](docs/50-user-nap-tien-va-mua-ve.md). Backend dùng thêm migration V25.
+
+## Tài khoản hành khách theo số điện thoại
+
+Đã có SĐT trên thẻ, tùy chọn cấp tài khoản khi phát hành trên web, cấp bổ sung trên web/quầy JavaFX, mã kích hoạt để khách tự đặt mật khẩu, khôi phục mật khẩu và đổi SĐT có xác nhận ghi thẻ. Xem [hướng dẫn đầy đủ](docs/49-su-dung-tai-khoan-the-theo-sdt.md). Backend áp dụng migration V24; tính năng SĐT/quầy cần CAP mới trên thẻ thử phù hợp.
+
+## App Android hành khách
+
+Đã có project [Transit Android](android-app/README.md) với sáu nhóm chức năng: tài khoản USER và đổi mật khẩu, thẻ cá nhân, số dư đồng bộ, vé tháng, lịch sử giao dịch và tra cứu vé/tuyến. Backend dùng chung tài khoản USER đã liên kết thẻ; các API bổ sung được mô tả trong [customer.openapi.yaml](api/customer.openapi.yaml).
+
+Build APK: `./tools/android.ps1 build`. Cài/chạy trên emulator: `./tools/android.ps1 run -Device emulator-5554`. Điện thoại qua USB dùng thêm `-ReverseBackend` và chọn máy chủ `http://127.0.0.1:8080/` trong app. Mặc định emulator dùng `http://10.0.2.2:8080/`. Xem [hướng dẫn app bản đầu](docs/47-android-ban-dau.md).
+
 ## Luồng demo hiện tại — 21/12/2026
 
 JavaFX dùng [giao diện quầy tối giản](docs/31-giao-dien-quay-toi-gian.md): PIN ở giữa màn hình, menu bốn dịch vụ, bàn phím và thiết lập đầu đọc mở khi cần.

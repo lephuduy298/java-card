@@ -49,7 +49,14 @@ public final class WalletChecks {
         receipt(top(second,1,1,0x9000),second,2,1,65535,65536,1); wallet(2,65536);
         // Counter must stop at 32767; replay still succeeds at the boundary.
         AppletChecks.install(); byte[] last=null; UUID lastId=null;
-        for(int n=0;n<32767;n++) { lastId=new UUID(42,n+1); last=top(lastId,n,1,0x9000); }
+        // Set up the boundary directly: each VERIFY now correctly runs the full PIN KDF.
+        // The carry paths are exercised above; repeating every intermediate counter adds no boundary coverage.
+        try{var count=AppletChecks.card.getClass().getDeclaredField("walletCounter");count.setAccessible(true);count.setShort(AppletChecks.card,(short)32765);
+            Object store=StorageKeyChecks.get(AppletChecks.card,"finances");byte[] plain=new byte[260];ByteBuffer.wrap(plain).putShort((short)32765).putInt(32765);
+            var stage=store.getClass().getDeclaredMethod("stage",byte.class,byte[].class,short.class,byte[].class);stage.setAccessible(true);stage.invoke(store,(byte)3,new byte[16],(short)0,plain);
+            var publish=store.getClass().getDeclaredMethod("publish",byte.class);publish.setAccessible(true);javacard.framework.JCSystem.beginTransaction();publish.invoke(store,(byte)3);javacard.framework.JCSystem.commitTransaction();
+        }catch(Exception failure){throw new AssertionError(failure);}
+        for(int n=32765;n<32767;n++) { lastId=new UUID(42,n+1); last=top(lastId,n,1,0x9000); }
         wallet(32767,32767); check(Arrays.equals(last,top(lastId,32766,1,0x9000)),"replay at max counter");
         top(new UUID(43,1),32767,1,0x6985); wallet(32767,32767);
         System.out.println("PASS: wallet source checks "+AppletChecks.checks+" APDUs (not JCIDE evidence)");

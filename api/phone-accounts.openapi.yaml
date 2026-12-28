@@ -1,0 +1,193 @@
+openapi: 3.0.3
+info:
+  title: Phone-based passenger enrollment and lifecycle
+  version: 1.0.0
+  description: |
+    Flyway V24. Phone numbers are canonical Vietnamese mobile numbers, 0[35789][0-9]{8}.
+    Existing non-phone logins remain supported. Account IDs are immutable; usernames may change.
+    ADMIN enrolls a confirmed card on web. A QUAY_DICH_VU terminal enrolls only with a
+    purpose-specific, PIN-authorized card proof. Terminal credentials alone do not prove ownership.
+    All POST operations require a fresh CSRF token, including the public code redemption endpoint.
+    Raw codes are returned only when explicitly issued, never persisted or replayed. Responses use no-store.
+paths:
+  /api/v1/admin/cards/{handle}/account:
+    parameters: [{$ref: '#/components/parameters/Handle'}]
+    get:
+      security: [{session: []}]
+      summary: ADMIN reads account state for one card
+      responses:
+        '200': {description: Account state, content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}}
+    post:
+      security: [{session: [], csrf: []}]
+      summary: ADMIN enrolls a confirmed card using its confirmed phone
+      description: Idempotent by card; creates one pending USER and user_cards link atomically. Does not write the card or return a password.
+      responses:
+        '200': {description: Existing or newly enrolled account, content: {application/json: {schema: {$ref: '#/components/schemas/Account'}}}}
+        '409': {description: Missing phone, inactive/unconfirmed card, conflicting account/phone or unfinished phone change}
+  /api/v1/admin/cards/{handle}/account/codes:
+    parameters: [{$ref: '#/components/parameters/Handle'}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: ADMIN explicitly issues a new activation or recovery code
+      description: Invalidates all outstanding codes for the account. ACTIVATE requires pending activation; RESET requires an activated enabled USER. Issuing RESET does not change the password or end sessions yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose]
+              properties: {purpose: {type: string, enum: [ACTIVATE, RESET]}}
+      responses:
+        '200': {description: Code delivered once, content: {application/json: {schema: {$ref: '#/components/schemas/Code'}}}}
+        '409': {description: Account disabled, wrong lifecycle state, inconsistent phone, or phone change pending}
+  /api/v1/auth/account-code:
+    post:
+      security: [{csrf: []}]
+      summary: Public single-use activation or password recovery
+      description: |
+        GET /api/v1/auth/csrf first and preserve its anonymous session cookie. Password policy:
+        at least 12 characters, at most 72 UTF-8 bytes, matching confirmation. The hash is
+        stored using the existing PasswordEncoder. Success increments auth_version, invalidates
+        all outstanding codes and sessions, and requires a normal login; it does not auto-login.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phoneNumber, code, password, confirmation, purpose]
+              properties:
+                phoneNumber: {type: string, description: Canonical number or +84 input}
+                code: {type: string, pattern: '^(?:[0-9]{6}|[a-fA-F0-9]{24})$', description: 'ACTIVATE accepts a new six-digit code or an outstanding legacy 24-character code; RESET uses a 24-character recovery code.'}
+                password: {type: string, format: password, minLength: 8, maxLength: 72}
+                confirmation: {type: string, format: password}
+                purpose: {type: string, enum: [ACTIVATE, RESET]}
+      responses:
+        '204': {description: Password set, code consumed, sessions revoked}
+        '400': {description: Invalid phone/password or generic invalid/expired/used code}
+        '403': {description: Missing or invalid CSRF}
+        '429': {description: Too many attempts, limited by IP and canonical phone}
+  /api/v1/terminal/account-enrollments:
+    post:
+      security: [{terminalId: [], terminalKey: [], csrf: []}]
+      summary: Counter requests a two-minute purpose-specific card challenge
+      description: Only QUAY_DICH_VU. Requires confirmed active card, confirmed phone, completed first-use PIN change, and no pending phone change. This endpoint creates no account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, cardHandle, purpose]
+              properties:
+                id: {type: string, format: uuid}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                purpose: {type: string, enum: [STATUS, ENROLL, CODE]}
+      responses:
+        '200':
+          description: Existing matching request or new challenge; no raw card key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  payloadHex: {type: string, minLength: 160, maxLength: 160}
+                  expiresAt: {type: string, format: date-time}
+        '403': {description: Wrong terminal role or credentials}
+        '409': {description: Card lifecycle/phone conflict or reused UUID with different purpose/card/terminal}
+        '429': {description: Counter challenge rate limit}
+  /api/v1/terminal/account-enrollments/{id}/complete:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    post:
+      security: [{terminalId: [], terminalKey: [], csrf: []}]
+      summary: Counter submits a PIN-authorized proof from the current card
+      description: |
+        STATUS returns only account state. ENROLL creates/links the pending USER and is idempotent.
+        CODE issues ACTIVATE only for a matching pending account; replay is rejected and never
+        returns the raw code again. A fresh explicit CODE request invalidates the previous code.
+        Proof binds all challenge fields and must match the card's current confirmed phone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [proofHex]
+              properties: {proofHex: {type: string, pattern: '^[a-fA-F0-9]{192}$'}}
+      responses:
+        '200':
+          description: Card-scoped account state and optional newly issued activation code
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account: {$ref: '#/components/schemas/Account'}
+                  issuedCode:
+                    type: object
+                    nullable: true
+                    description: Present only for a newly completed CODE request
+                    properties:
+                      code: {type: string, minLength: 6, maxLength: 6, pattern: '^[0-9]{6}$'}
+                      purpose: {type: string, enum: [ACTIVATE]}
+                      expiresAt: {type: string, format: date-time}
+        '403': {description: Proof authentication or terminal validation failed}
+        '409': {description: Expired/consumed challenge, changed phone, pending change or wrong account state}
+  /api/v1/admin/cards/{handle}/phone-changes:
+    parameters: [{$ref: '#/components/parameters/Handle'}]
+    post:
+      security: [{session: [], csrf: []}]
+      summary: ADMIN reserves an audited phone change before a card write
+      description: |
+        Verifies ownership operationally and reserves the new phone. Returns a PROFILE operation
+        for the existing web bridge path. Only a matching authenticated card result commits the
+        phone snapshot and login change in the same database transaction. Keeps user ID, password,
+        enabled/activation state and card link. Revokes old sessions/codes on success.
+        Unknown card writes keep their request/phone claim until reconciled; they cannot be cancelled
+        by timeout. Use existing card-attempt discard only for definitely unwritten requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, phoneNumber, reason]
+              properties:
+                id: {type: string, format: uuid}
+                phoneNumber: {type: string}
+                reason: {type: string, minLength: 3, maxLength: 240}
+                changeLogin: {type: boolean, default: false, description: Explicitly migrate a legacy non-phone login. Phone logins always change with the phone.}
+      responses:
+        '200': {description: Idempotent PROFILE card operation including phoneNumber; no snapshot/login changed until confirmation}
+        '409': {description: Unchanged/conflicting phone, pending operation, stale revision or changed ownership}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    csrf: {type: apiKey, in: header, name: X-CSRF-TOKEN}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}
+  parameters:
+    Handle: {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+  schemas:
+    Account:
+      type: object
+      properties:
+        cardHandle: {type: string}
+        phoneNumber: {type: string, nullable: true}
+        userId: {type: integer, format: int64, nullable: true}
+        username: {type: string, nullable: true}
+        state: {type: string, enum: [NOT_ISSUED, PENDING_ACTIVATION, ACTIVE, DISABLED]}
+        error: {type: string, nullable: true, description: Account provisioning failure does not undo issuance}
+    Code:
+      type: object
+      properties:
+        code: {type: string, minLength: 6, maxLength: 24, description: 'ACTIVATE: six random decimal digits including possible leading zeros, valid for 5 minutes. RESET: 24 lowercase hexadecimal characters, valid for 24 hours. Returned once.'}
+        purpose: {type: string, enum: [ACTIVATE, RESET]}
+        expiresAt: {type: string, format: date-time, description: 'Server deadline. ACTIVATE expires 5 minutes after issue; RESET expires 24 hours after issue.'}

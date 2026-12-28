@@ -1,5 +1,7 @@
 # Giai đoạn 3 mã hóa dữ liệu lưu trên thẻ
 
+> Kế hoạch thực hiện G3 hiện tại nằm ở [tài liệu 51 — mã hóa dữ liệu trên thẻ cho demo](51-ke-hoach-ma-hoa-du-lieu-tren-the-demo.md). Phương án hiện tại dùng PIN bảo vệ gói khóa K, K mã hóa dữ liệu; đổi PIN chỉ bọc lại K và giữ các luồng không PIN hiện có. Các lựa chọn khóa dẫn xuất trực tiếp từ PIN/chuyển toàn bộ bản mã bên dưới là thiết kế trước điều chỉnh, không phải chỉ dẫn triển khai hiện tại. Chưa triển khai mã hóa vào mã chạy.
+
 Mục tiêu là mọi thông tin nghiệp vụ của chủ thẻ được mã hóa trước khi ghi vào bộ nhớ bền vững, đồng thời giữ nguyên hành trình đã chạy ở giai đoạn 2. Phần khó nhất là đổi PIN và thay khóa mà không làm thẻ rơi vào trạng thái PIN mới đi cùng bản mã cũ.
 
 Phạm vi câu trên là bộ nhớ bền vững **trên thẻ**. Bản mở rộng có database quản trị với bản sao hồ sơ tối thiểu có chủ đích, snapshot và lịch sử theo [tài liệu 11](11-website-quan-tri-va-dong-bo.md). AES từ PIN không tự bảo vệ MySQL/backup/SQLite. Không đồng bộ PIN, hash PIN, khóa AES, salt dùng để hỗ trợ đoán PIN hoặc buffer giải mã lên web. Luồng phiếu hiện tại ở [tài liệu21](21-phieu-tren-web-va-quay-javafx.md) cho phép chủ động upload ảnh tạm trên server để quầy ghi thẻ, xóa payload tác nghiệp sau confirm; không tự sao ảnh đọc từ thẻ; hồ sơ quản lý có quyền truy cập, thời hạn lưu và bảo vệ DB/backup riêng.

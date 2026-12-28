@@ -1,0 +1,6 @@
+.badge { font-weight: 500; }
+.status-locked { color: #885c15; background: #fff4dc; }
+.status-lost { color: #a43d43; background: #fcebed; }
+.status-suspended { color: #62658a; background: #efeff8; }
+.status-retired { color: #75818a; background: #edf0f2; }
+.registry-note { font-size: .8rem; line-height: 1.65; }

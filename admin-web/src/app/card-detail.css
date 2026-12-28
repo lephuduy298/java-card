@@ -1,0 +1,102 @@
+.card-identity.card-identity-locked {
+  flex-wrap: wrap;
+  row-gap: 1rem;
+}
+
+.identity-meta .badge-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  background: #fff4dc;
+  color: #885c15;
+  border: 1px solid #f0deb6;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.badge-locked::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b17b25;
+}
+
+.pin-lock-notice {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .8rem;
+  padding: .9rem 1rem;
+  background: #fffbf2;
+  border: 1px solid #efe3c9;
+  border-radius: 9px;
+}
+
+.pin-lock-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #f9efd9;
+  color: #986a22;
+}
+
+.pin-lock-content {
+  min-width: 0;
+}
+
+.pin-lock-content strong {
+  color: #634c29;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.pin-lock-content p {
+  margin: .2rem 0 0;
+  color: #756c5c;
+  font-size: .8rem;
+  line-height: 1.6;
+}
+
+.pin-lock-time {
+  display: grid;
+  gap: .25rem;
+  padding-left: 1rem;
+  color: #7d766b;
+  font-size: .7rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pin-lock-time time {
+  color: #625b50;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .pin-lock-notice {
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: start;
+    gap: .65rem;
+    padding: .8rem;
+  }
+
+  .pin-lock-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .pin-lock-time {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .2rem .5rem;
+    padding-left: 0;
+    text-align: left;
+    white-space: normal;
+  }
+}

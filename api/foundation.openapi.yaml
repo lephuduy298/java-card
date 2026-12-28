@@ -86,10 +86,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /api/v1/me:
     get:
-      summary: Current staff identity (ADMIN, OPERATOR or AUDITOR)
+      summary: Current account identity (ADMIN or USER)
       responses:
         '200':
-          description: Staff identity; never includes the password hash
+          description: Account identity and optional linked card; never includes the password hash
           content:
             application/json:
               schema: { $ref: '#/components/schemas/User' }
@@ -122,7 +122,7 @@ paths:
         '500': { $ref: '#/components/responses/Internal' }
   /api/v1/admin/users:
     get:
-      summary: Read-only staff list, ADMIN only
+      summary: Account list, ADMIN only
       parameters:
         - in: query
           name: page
@@ -169,7 +169,14 @@ components:
         enabled: { type: boolean }
         roles:
           type: array
-          items: { type: string, enum: [ADMIN, OPERATOR, AUDITOR] }
+          items: { type: string, enum: [ADMIN, USER] }
+        card:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            cardHandle: { type: string }
+            cardCode: { type: string }
     Error:
       type: object
       properties:

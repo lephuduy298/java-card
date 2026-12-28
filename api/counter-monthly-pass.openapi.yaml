@@ -1,0 +1,81 @@
+openapi: 3.0.3
+info:
+  title: Counter-authorized website monthly passes
+  version: 1.1.0
+  description: >-
+    Flyway V19 and applet feature19/commands8E,8F,1A. Staff ADMIN,
+    card scope and enabled QUAY_DICH_VU credentials are required. A live exact
+    bridge grant delegates the staff session. Device-only authentication is denied.
+    Requests accept no customer PIN. Wallet or staff-collected cash payment; automatic periods.
+    Cash additionally requires applet feature1B; self-service device requests remain wallet-only.
+servers: [{url: 'http://127.0.0.1:8080'}]
+security: [{grant: [], terminalId: [], terminalKey: []}]
+paths:
+  /api/v1/terminal/bridge/pass-read-authorizations/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Authorize one travel snapshot for the exact READ_PASS UUID and card
+      requestBody: {$ref: '#/components/requestBodies/context'}
+      responses:
+        '200': {description: 'authorizationHex122 bytes; commandHex empty; no financial intent created'}
+        '403': {description: Wrong grant, scope, staff or terminal}
+        '409': {description: Card not enrolled, stale context, inactive card or first PIN change required}
+  /api/v1/terminal/travel-intents/counter:
+    post:
+      summary: Reserve an immutable priced scheduled pass with the confirmed payment method
+      description: >-
+        Uses the existing TravelRequest shape with kind RENEW, scheduled true,
+        allowWallet true and feeConfirmed false for wallet, or allowWallet false and
+        feeConfirmed true after staff cash collection, pricing quote and automatically
+        calculated requestedStart. Grant binds UUID, handle, scope, start and net fee.
+        The new intent uses authorization_mode COUNTER. Existing UUIDs keep their mode.
+      responses:
+        '200': {description: Owned travel intent and reserved decision}
+        '400': {description: Invalid request or inconsistent payment flags}
+        '403': {description: Wrong grant, scope, staff or terminal}
+        '409': {description: Changed wallet, price, automatic date, enrollment or pending operation}
+  /api/v1/terminal/travel-intents/{id}/authorize:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Authorize the exact reserved counter purchase using a fresh card nonce
+      requestBody: {$ref: '#/components/requestBodies/context'}
+      responses:
+        '200': {description: 'authorizationHex122 bytes and canonical commandHex36 or40 bytes'}
+        '403': {description: Wrong grant, staff or terminal}
+        '409': {description: Wrong mode, final intent, context or card policy}
+  /api/v1/terminal/travel-intents/{id}/counter-confirm:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Verify the card proof and settle the reserved debit exactly once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [proofHex]
+              properties:
+                proofHex: {type: string, description: Length-prefixed receipt with authorization binding and card result MAC}
+      responses:
+        '200': {description: 'SUCCESS or REJECTED intent; identical confirmations are idempotent'}
+        '403': {description: Wrong grant, staff or terminal}
+        '409': {description: Invalid proof, wrong mode or receipt differs from reserved decision}
+components:
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  requestBodies:
+    context:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [contextHex]
+            properties:
+              contextHex: {type: string, pattern: '^[a-fA-F0-9]{46}$'}
+  securitySchemes:
+    grant: {type: apiKey, in: header, name: X-Bridge-Grant}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}

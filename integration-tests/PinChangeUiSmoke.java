@@ -34,8 +34,9 @@ public class PinChangeUiSmoke extends Application implements BackgroundRunner {
   server.createContext("/",exchange->{
    try {
     String route=exchange.getRequestURI().getPath();Object body;
-    if(route.endsWith("/csrf"))body=Map.of("token","fixture");
-    else if(route.endsWith("/login"))body=Map.of("username","staff","roles",List.of("OPERATOR"));
+    if(route.endsWith("/begin-write"))body=Map.of("id",route.split("/")[5],"status","WRITE_STARTED");
+    else if(route.endsWith("/csrf"))body=Map.of("token","fixture");
+    else if(route.endsWith("/login"))body=Map.of("username","staff","roles",List.of("ADMIN"));
     else if(route.endsWith("/card-operations")&&exchange.getRequestMethod().equals("POST")){
      var request=json.readTree(exchange.getRequestBody());operation=new HashMap<>();
      operation.put("id",request.path("id").asText());operation.put("cardHandle",request.path("cardHandle").asText());operation.put("kind",request.path("kind").asText());operation.put("expectedRevision",request.path("expectedRevision").asInt());

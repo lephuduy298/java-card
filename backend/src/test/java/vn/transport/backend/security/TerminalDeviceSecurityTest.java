@@ -38,6 +38,7 @@ class TerminalDeviceSecurityTest {
   @Bean ObjectMapper mapper(){return new ObjectMapper().findAndRegisterModules();}
   @Bean Devices db(){return new Devices();}
   @Bean UserStore users(Devices db){return new UserStore(db);}
+  @Bean vn.transport.backend.security.storage.StoredFields storage(){return new vn.transport.backend.security.storage.StoredFields();}
   @Bean BridgeGrants grants(){return mock(BridgeGrants.class);}
   @Bean Endpoint endpoint(){return new Endpoint();}
  }
@@ -75,9 +76,19 @@ class TerminalDeviceSecurityTest {
   mvc.perform(device(post("/api/v1/terminal/top-ups")).with(csrf())).andExpect(status().isForbidden());
   db.enabled=false;mvc.perform(device(get("/api/v1/terminal/context"))).andExpect(status().isForbidden());
  }
+ @Test void authenticatedCreditEndpointsRequireCounterRoleValidKeyAndCsrf()throws Exception{
+  String root="/api/v1/terminal/top-ups/"+UUID.randomUUID();
+  for(String path:List.of("/api/v1/terminal/top-ups/counter",root+"/authorize",root+"/counter-confirm")){
+   mvc.perform(device(post(path))).andExpect(status().isForbidden());
+   mvc.perform(device(post(path)).with(csrf())).andExpect(status().isOk());
+   mvc.perform(post(path).header("X-Terminal-Id",ID).header("X-Terminal-Key","a".repeat(64)).with(csrf())).andExpect(status().isForbidden());
+   for(String role:List.of("TRAM_XE_BUYT","TRAM_TAU_DIEN")){db.role=role;mvc.perform(device(post(path)).with(csrf())).andExpect(status().isForbidden());}
+   db.role="QUAY_DICH_VU";db.enabled=false;mvc.perform(device(post(path)).with(csrf())).andExpect(status().isForbidden());db.enabled=true;
+  }
+ }
  @Test void wrongKeyAndAuditorCannotBeUpgraded()throws Exception{
   mvc.perform(get("/api/v1/terminal/context").header("X-Terminal-Id",ID).header("X-Terminal-Key","a".repeat(64))).andExpect(status().isForbidden());
-  mvc.perform(device(get("/api/v1/terminal/context")).with(user("audit").roles("AUDITOR"))).andExpect(status().isForbidden());
-  mvc.perform(device(get("/api/v1/terminal/issuance-requests")).with(user("staff").roles("OPERATOR"))).andExpect(status().isOk()).andExpect(jsonPath("actor").value("staff"));
+  mvc.perform(device(get("/api/v1/terminal/context")).with(user("audit").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(device(get("/api/v1/terminal/issuance-requests")).with(user("staff").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("actor").value("staff"));
  }
 }

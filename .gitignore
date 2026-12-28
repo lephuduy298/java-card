@@ -1,5 +1,6 @@
 **/target/
 card-applet/bin/
+card-crypto-probe/bin/
 config/local.properties
 *.log
 .m2/
@@ -13,5 +14,9 @@ admin-web/test-results/
 infra/.env
 .idea/
 *.iml
+android-app/.gradle/
+android-app/.kotlin/
+android-app/**/build/
+android-app/local.properties
 **/application-local.properties
 **/application-local.yml

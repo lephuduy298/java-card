@@ -1,0 +1,70 @@
+:host{display:block;min-width:0}
+.issuance-page{max-width:1060px;margin:0 auto}
+.issuance-back{margin:0 0 1.15rem;font-size:.8rem}
+.issuance-heading{align-items:center;margin-bottom:1.5rem}
+.issuance-heading h1{margin:0;font-size:1.85rem;letter-spacing:-.045rem}
+.issuance-heading .issuance-intro{margin:.5rem 0 0;font-size:.875rem}
+.issuance-device{position:relative;flex-shrink:0;font-size:.8rem}
+.issuance-device>summary{display:flex;align-items:center;gap:.55rem;cursor:pointer;list-style:none;color:#527080;padding:.65rem .9rem;border:1px solid var(--line);border-radius:9px;background:#fff;transition:border-color .15s,color .15s}
+.issuance-device>summary::-webkit-details-marker{display:none}
+.issuance-device>summary:hover,.issuance-device[open]>summary{color:var(--teal);border-color:#9acbc5}
+.issuance-device-menu{position:absolute;top:calc(100% + .5rem);right:0;z-index:5;width:min(340px,calc(100vw - 3rem));display:grid;gap:1rem;padding:1rem;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 10px 28px #102f4114}
+.issuance-device-menu label{display:grid;gap:.5rem}
+.issuance-device-menu select{font:inherit;padding:.6rem;border:1px solid #cfdae1;border-radius:7px;min-width:0;max-width:100%;width:100%;background:#fff;color:var(--navy)}
+.issuance-device-menu button{justify-self:start}
+.issuance-device-menu p{margin:0;font-size:.8rem}
+summary:focus-visible{outline:3px solid #6cc9c2;outline-offset:4px;border-radius:4px}
+.issuance-form-panel{padding:0;overflow:hidden;border-radius:14px;box-shadow:0 4px 24px #14384b04}
+.issuance-form-grid{display:grid;grid-template-columns:minmax(0,1fr) 268px;align-items:start;gap:2rem;padding:2rem}
+.issuance-information{min-width:0}
+.issuance-section-heading{display:flex;align-items:center;gap:.75rem;margin-bottom:1.65rem}
+.issuance-section-heading h2,.issuance-photo-heading h2{margin:0;font-size:1rem;font-weight:650;letter-spacing:-.015rem}
+.issuance-section-heading p{margin:.3rem 0 0;font-size:.75rem;font-weight:400;color:var(--muted)}
+.issuance-section-icon{display:grid;place-items:center;flex:0 0 38px;height:38px;background:#eaf6f3;color:var(--teal);border:1px solid #deefea;border-radius:11px}
+.issuance-required{color:#ba6661;font-weight:500}
+.issuance-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.15rem}
+.issuance-fields label{display:grid;gap:.5rem;min-width:0;font-size:.82rem;font-weight:550}
+.issuance-fields input,.issuance-fields select{width:100%;min-width:0;height:44px;border-color:#cfdde4;border-radius:8px;font-size:.875rem;transition:border-color .15s,box-shadow .15s}
+.issuance-fields input:hover,.issuance-fields select:hover{border-color:#a3bec6}
+.issuance-fields input:focus,.issuance-fields select:focus{border-color:#43a99f;box-shadow:0 0 0 3px #00877f0e;outline-offset:2px}
+.issuance-fields input::placeholder{color:#94a5b0;font-weight:400}
+.issuance-field-wide{grid-column:1/-1}
+.issuance-account-option{display:flex;align-items:flex-start;gap:.75rem;margin-top:1.5rem;padding:1rem;border:1px solid #e0e9ed;border-radius:10px;background:#fafcfd;cursor:pointer;transition:border-color .15s,background .15s}
+.issuance-account-option:hover{border-color:#a7cec7}
+.issuance-account-option.is-selected{background:#f0f9f6;border-color:#9acfc0}
+.issuance-account-option.is-disabled{cursor:default;opacity:.65}
+.issuance-account-option input[type=checkbox]{appearance:auto;accent-color:var(--teal);flex:0 0 18px;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;padding:0;margin:1px 0 0;border-radius:4px;cursor:inherit}
+.issuance-account-copy{display:grid;gap:.3rem;min-width:0}
+.issuance-account-copy strong{font-size:.82rem;font-weight:600;line-height:1.4;color:var(--navy)}
+.issuance-account-copy>span{font-size:.75rem;font-weight:400;color:var(--muted);line-height:1.55}
+.issuance-photo-section{min-width:0;padding:1.25rem;border:1px solid #e6edf0;border-radius:12px;background:#f8fafb}
+.issuance-photo-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1.1rem}
+.issuance-photo-heading h2{font-size:.9rem}
+.issuance-photo-heading>span{font-size:.65rem;color:var(--muted);white-space:nowrap}
+.issuance-photo-upload{position:relative;border:1.5px dashed #bfd3da;border-radius:10px;background:#fff;transition:border-color .15s,background .15s}
+.issuance-photo-upload:hover{background:#f4fbf8;border-color:#5da99e}
+.issuance-photo-input{position:absolute;width:1px;height:1px;min-height:0;opacity:0;overflow:hidden;padding:0!important;border:0!important;clip-path:inset(50%)}
+.issuance-photo-picker{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;min-height:216px;padding:1rem .5rem;cursor:pointer;text-align:center}
+.issuance-upload-icon{box-sizing:content-box;color:#81a3af;background:#f3f8fa;border:1px solid #e7eff2;border-radius:13px;padding:.7rem;margin-bottom:.45rem}
+.issuance-upload-title{font-size:.8rem;font-weight:600;color:var(--teal)}
+.issuance-photo-picker small{font-size:.67rem;color:var(--muted)}
+.issuance-photo-picker img{width:100%;height:154px;object-fit:contain;border-radius:6px}
+.issuance-photo-upload.has-photo .issuance-upload-icon{display:none}
+.issuance-photo-upload:focus-within{outline:3px solid #6cc9c2;outline-offset:3px}
+.issuance-photo-upload.is-disabled{opacity:.6}
+.issuance-photo-upload.is-disabled label{cursor:default}
+.issuance-photo-hint{margin:.8rem 0 0;text-align:center;font-size:.7rem;color:var(--muted);line-height:1.6}
+.issuance-remove-photo{display:block;margin:.45rem auto -.5rem;font-size:.75rem;padding:.4rem .7rem}
+.issuance-form-footer{display:flex;justify-content:space-between;align-items:center;gap:1.25rem;padding:1.2rem 2rem;background:#fafcfc;border-top:1px solid var(--line)}
+.issuance-pin-note{display:flex;align-items:center;gap:.8rem;min-width:0;color:var(--muted)}
+.issuance-pin-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border:1px solid #e1ebee;background:#fff;border-radius:10px;color:#6b8793}
+.issuance-pin-value{display:flex;align-items:center;gap:.65rem;font-size:.75rem}
+.issuance-pin-value strong{font-size:.84rem;letter-spacing:.1rem;font-weight:650;color:var(--navy);background:#eaf1f2;border-radius:5px;padding:.2rem .45rem}
+.issuance-pin-note p{margin:.25rem 0 0;font-size:.7rem;line-height:1.5}
+.issuance-footer-actions{display:flex;align-items:center;flex-shrink:0}
+.issuance-submit{display:flex;align-items:center;justify-content:center;gap:1.5rem;min-height:44px;padding:.75rem 1.15rem;border-radius:9px;box-shadow:0 3px 8px #007e7914}
+.issuance-result{max-width:760px;margin:0 auto;padding:2rem}.issuance-result-heading{display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem}.issuance-result-heading h2{font-size:1.25rem;margin:0 0 .3rem}.issuance-result-heading p{font-size:.9rem;margin:0}.issuance-result-symbol{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#edf4f5;color:var(--teal);flex-shrink:0}.issuance-result-success{background:#e7f5ee;color:#227552}.issuance-result-card{display:flex;align-items:center;gap:1.25rem;background:#f7fafb;border:1px solid var(--line);padding:1.25rem;border-radius:10px;margin-bottom:1.25rem;min-width:0}.issuance-result-photo{width:76px;height:92px;object-fit:contain;border-radius:7px;background:#fff}.issuance-field-caption{font-size:.75rem;color:var(--muted)}.issuance-card-code{display:block;font-size:1.4rem;letter-spacing:.035rem;margin:.45rem 0;overflow-wrap:anywhere}.issuance-photo-state{font-size:.75rem}.issuance-result-message{margin-bottom:0}.issuance-result-actions{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--line)}.issuance-result-actions a{font-size:.8rem}.issuance-result-actions button{font-size:.8rem}.issuance-recovery-form{margin-top:1.25rem;display:grid;gap:1rem}.issuance-recovery-form p{margin:0}.issuance-recovery-form .issuance-fields{max-width:500px}
+
+@media(max-width:1050px){.issuance-form-grid{grid-template-columns:minmax(0,1fr) 240px;padding:1.5rem;gap:1.5rem}.issuance-form-footer{padding:1.2rem 1.5rem}.issuance-photo-section{padding:1rem}.issuance-photo-heading{align-items:flex-start;flex-direction:column;gap:.35rem}}
+@media(max-width:800px){.issuance-form-grid{grid-template-columns:1fr;gap:1.5rem}.issuance-photo-heading{flex-direction:row;align-items:center}.issuance-photo-picker{min-height:172px}.issuance-photo-picker img{height:156px}.issuance-photo-hint{margin-top:.7rem}}
+@media(max-width:480px){.issuance-heading{align-items:flex-start;gap:.8rem}.issuance-heading h1{font-size:1.5rem}.issuance-heading .issuance-intro{font-size:.8rem;max-width:230px;line-height:1.6}.issuance-device>summary{font-size:.75rem;padding:.5rem .65rem}.issuance-form-grid{padding:1.25rem;gap:1.25rem}.issuance-fields{grid-template-columns:1fr;gap:1rem}.issuance-field-wide{grid-column:auto}.issuance-section-heading{margin-bottom:1.35rem}.issuance-account-option{padding:.85rem;margin-top:1.2rem;gap:.65rem}.issuance-account-copy>span{font-size:.73rem}.issuance-form-footer{flex-direction:column;align-items:stretch;padding:1.1rem 1.25rem;gap:1.1rem}.issuance-footer-actions,.issuance-submit{width:100%}.issuance-pin-note{gap:.65rem}.issuance-result{padding:1.25rem}.issuance-result-card{padding:1rem}.issuance-card-code{font-size:1.15rem}.issuance-result-actions>*{flex:1;text-align:center}.issuance-result-heading{gap:.8rem}.issuance-result-heading h2{font-size:1.1rem}}

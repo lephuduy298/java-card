@@ -11,7 +11,7 @@ try {
     New-Item -ItemType Directory -Force $classes | Out-Null
     $classpath=(Join-Path $root 'desktop-app/target/classes')+';'+$classes+';'+$dependencies+';'+$mysql
     $fixtures=@(Get-ChildItem integration-tests/fixtures -Recurse -Filter '*.java' | ForEach-Object FullName)
-    & javac -encoding UTF-8 -cp $classpath -d $classes @fixtures card-applet/src/main/java/vn/transport/card/TransportApplet.java integration-tests/IssuanceEndToEnd.java integration-tests/MaintenanceEndToEnd.java integration-tests/WebWorkEndToEnd.java integration-tests/TopUpEndToEnd.java integration-tests/TravelEndToEnd.java
+    & javac -encoding UTF-8 -cp $classpath -d $classes @fixtures card-applet/src/main/java/vn/transport/card/TransportApplet.java card-applet/src/main/java/vn/transport/card/CardKeyStore.java card-applet/src/main/java/vn/transport/card/EncryptedRecordStore.java card-applet/src/main/java/vn/transport/card/CardFinancialStore.java integration-tests/IssuanceEndToEnd.java integration-tests/MaintenanceEndToEnd.java integration-tests/WebWorkEndToEnd.java integration-tests/TopUpEndToEnd.java integration-tests/TravelEndToEnd.java
     if($LASTEXITCODE -ne 0){throw 'Source integration harness compilation failed.'}
     $previousPassword=$env:DB_PASSWORD
     try {

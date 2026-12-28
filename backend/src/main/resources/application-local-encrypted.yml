@@ -1,0 +1,14 @@
+# Normal local/IDE run: keep the original DB_* and bootstrap login from application.yml.
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/encrypted
+app:
+  storage:
+    encrypted: true
+    key-file: ${DB_STORAGE_KEY_FILE:project:.local/admin-encrypted-demo/database.keys}
+  top-up:
+    key-file: ${TOP_UP_AUTHORITY_KEY_FILE:project:.local/admin-encrypted-demo/authority.key}
+  customer-card:
+    bridge-url: http://127.0.0.1:18768
+    bridge-origin: http://127.0.0.1:4200
+    backend-url: http://127.0.0.1:${server.port:8080}

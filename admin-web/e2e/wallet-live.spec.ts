@@ -6,7 +6,7 @@ test('source-card top-ups appear once in the real MySQL-backed wallet history',a
  test.skip(process.env['TOPUP_E2E']!=='true','Requires isolated MySQL/backend and TopUpEndToEnd result.');
  const result=JSON.parse(readFileSync(resolve('../integration-tests/target/topup-e2e/result.json'),'utf8'));
  await page.goto('/login');await page.getByLabel('Tên đăng nhập',{exact:true}).fill(process.env['E2E_USERNAME']!);await page.getByLabel('Mật khẩu',{exact:true}).fill(process.env['E2E_PASSWORD']!);await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();await expect(page).toHaveURL(/overview/);
- await page.goto('/cards/'+result.cardId);const wallet=page.getByRole('region',{name:'Ví và lịch sử nạp tiền'});
+ await page.goto('/cards/'+result.cardId);await page.getByRole('tab',{name:'Lịch sử nạp tiền',exact:true}).click();const wallet=page.getByRole('region',{name:'Ví và lịch sử nạp tiền'});
  await expect(wallet.getByText(new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:0}).format(5053000),{exact:true}).first()).toBeVisible();
  await expect(wallet.getByRole('row')).toHaveCount(6);
  await expect(wallet.getByRole('cell',{name:'Thành công',exact:true})).toHaveCount(4);

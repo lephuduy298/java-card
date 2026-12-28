@@ -60,6 +60,14 @@
 .card-holder-name { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #18364a; }
 .profile-value { -fx-font-size: 14px; }
 .profile-category { -fx-background-color: #e7f3f2; -fx-text-fill: #086b76; -fx-background-radius: 4; -fx-padding: 3 9; }
+.balance-visibility-button { -fx-min-width: 34; -fx-max-width: 34; -fx-min-height: 34; -fx-max-height: 34; -fx-padding: 7; -fx-border-color: transparent; -fx-background-color: transparent; }
+.balance-visibility-button:hover { -fx-background-color: #e7f3f2; -fx-border-color: transparent; }
+.balance-visibility-button:selected { -fx-background-color: transparent; -fx-border-color: transparent; }
+.balance-eye-shape { -fx-fill: transparent; -fx-stroke: #536273; -fx-stroke-width: 1.6; -fx-stroke-line-cap: round; }
+.profile-pass-name { -fx-font-size: 15px; -fx-font-weight: bold; }
+.profile-pass-status { -fx-font-size: 12px; -fx-padding: 3 8; -fx-background-color: #e8f3ee; -fx-text-fill: #28654c; -fx-background-radius: 4; }
+.profile-pass-status:expired { -fx-background-color: #fbe9e9; -fx-text-fill: #ad3340; }
+.profile-pass-status:pending { -fx-background-color: #fff4db; -fx-text-fill: #88631c; }
 .details-pane > .title { -fx-background-color: #f5f6f8; -fx-padding: 9 10; -fx-background-radius: 4; }
 .details-pane > .content { -fx-background-color: white; -fx-border-color: #e0e5eb; -fx-padding: 12; }
 .accordion > .titled-pane > .title { -fx-background-color: #f5f6f8; -fx-padding: 10 12; }
@@ -90,3 +98,24 @@
 .tone-key { -fx-min-width: 35; -fx-min-height: 30; -fx-font-size: 14px; }
 .keyboard-action { -fx-font-size: 12px; -fx-padding: 6 10; }
 .date-dialog { -fx-background-color: white; -fx-font-family: "Segoe UI"; }
+.pass-wallet-card, .pass-purchase-card { -fx-padding: 16; -fx-spacing: 12; -fx-background-radius: 8; -fx-border-radius: 8; }
+.pass-wallet-balance { -fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: #087f8c; }
+.pass-entry { -fx-padding: 10 12; -fx-background-color: #f8fafb; -fx-background-radius: 6; -fx-border-color: #e5ebef; -fx-border-radius: 6; }
+.pass-code { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #087480; }
+.pass-entry-title { -fx-font-size: 15px; -fx-font-weight: bold; }
+.pass-entry-dates { -fx-font-size: 13px; -fx-text-fill: #536273; }
+.pass-state { -fx-padding: 3 8; -fx-background-radius: 4; -fx-font-size: 11px; }
+.pass-active { -fx-background-color: #e5f3eb; -fx-text-fill: #236438; }
+.pass-pending { -fx-background-color: #fff3dc; -fx-text-fill: #89631b; }
+.pass-expired { -fx-background-color: #f0f1f3; -fx-text-fill: #74808e; }
+.pass-product { -fx-min-width: 94; -fx-min-height: 88; -fx-padding: 10 12; -fx-background-radius: 6; -fx-border-radius: 6; }
+.pass-product:selected { -fx-background-color: #eaf6f5; -fx-border-color: #087f8c; }
+.pass-product-code { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #087480; }
+.pass-product-name { -fx-font-size: 12px; -fx-text-fill: #536273; }
+.pass-product-price { -fx-font-size: 16px; -fx-font-weight: bold; }
+.fare-original { -fx-font-size: 11px; -fx-fill: #74808e; -fx-strikethrough: true; }
+.fare-discount { -fx-font-size: 12px; -fx-text-fill: #176c4c; -fx-background-color: #e8f5ee; -fx-background-radius: 4; -fx-padding: 3 8; }
+.pass-purchase-card:discounted { -fx-spacing: 8; }
+.pass-period-box { -fx-padding: 10 12; -fx-background-color: #f5f8fa; -fx-background-radius: 6; }
+#pass-booking-preview { -fx-font-size: 13px; -fx-text-fill: #30495b; }
+#pass-booking-preview:invalid-date { -fx-text-fill: #b22d2d; }

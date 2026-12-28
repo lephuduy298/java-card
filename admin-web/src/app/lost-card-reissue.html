@@ -1,0 +1,25 @@
+<section class="panel reissue-panel" aria-label="Cấp lại thẻ báo mất">
+ <div class="panel-heading"><div><span class="eyebrow">THẺ BÁO MẤT</span><h2>Cấp lại thẻ</h2></div>@if(!opened()){<button type="button" class="button-primary" (click)="open()" [disabled]="loading()">Cấp lại thẻ</button>}</div>
+ @if(error()){<p class="error-message" role="alert">{{error()}}</p>}
+ @if(current()?.status==='CONFIRMED'){
+  <p class="notice" role="status">Đã cấp lại thẻ và khôi phục dữ liệu. Thẻ {{cardCode()}} giữ trạng thái Báo mất.</p>
+  <div class="reissue-summary"><div><span>Thẻ mới</span><strong>{{current()!.newCard.cardCode}}</strong></div><div><span>Số dư khôi phục</span><strong>{{money(current()!.balance)}}</strong></div><div><span>Kỳ vé khôi phục</span><strong>{{current()!.passes.length}}</strong></div></div>
+  <a class="button-secondary" [routerLink]="['/cards',current()!.newCard.id]">Xem chi tiết thẻ mới →</a>
+  @if(current()!.userId){<app-card-account [handle]="current()!.newCard.cardHandle" [allowPhoneChange]="false"/>}
+ }@else{
+  <p class="muted">Giữ tài khoản, mật khẩu và khôi phục số dư cùng các kỳ vé còn hiệu lực lên thẻ mới. Không cần nhớ mã thẻ mới hoặc hủy liên kết thủ công.</p>
+  @if(opened()){
+   <div class="reissue-summary"><div><span>Số dư đã đồng bộ</span><strong>{{(current()?.balance??source()?.balance??balance())===null?'Chưa có dữ liệu':money(current()?.balance??source()?.balance??balance()!)}}</strong></div><div><span>Đồng bộ gần nhất</span><strong>{{(current()?.sourceObservedAt??source()?.observedAt??observedAt())?(current()?.sourceObservedAt??source()?.observedAt??observedAt()|date:'dd/MM/yyyy HH:mm':'+0700'):'Chưa có dữ liệu'}}</strong></div></div>
+   @for(p of current()?.passes??source()?.passes??passes();track $index){<p class="reissue-pass"><strong>{{scope(p.scope)}}</strong> {{p.start|date:'dd/MM/yyyy'}} – {{p.end|date:'dd/MM/yyyy'}}</p>}
+   @if(!loading()&&!current()&&!source()){<p class="notice">Dữ liệu khôi phục chưa sẵn sàng. Đối chiếu giao dịch rồi tải lại trước khi cấp lại.</p><button type="button" class="button-secondary" (click)="load()" [disabled]="busy()">Tải lại dữ liệu khôi phục</button>}
+   @if(!current()){
+    <label>Lý do cấp lại<input name="reissueReason" [(ngModel)]="reason" minlength="3" maxlength="500" required [disabled]="busy()" placeholder="Ví dụ: Khách mất thẻ, đã xác minh thông tin"></label>
+    <label class="checkbox-label"><input type="checkbox" name="reissueVerified" [(ngModel)]="ownershipVerified" [disabled]="busy()">Đã xác minh đúng chủ thẻ và số điện thoại.</label>
+    <label class="checkbox-label"><input type="checkbox" name="reissueSnapshot" [(ngModel)]="snapshotConfirmed" [disabled]="busy()">Đã đối chiếu và đồng ý khôi phục theo dữ liệu đồng bộ trên. Giao dịch chưa đồng bộ cần được kiểm tra trước.</label>
+   }@else{<p class="notice">Yêu cầu đã được lưu. Giữ đúng thẻ mới trên đầu đọc để tiếp tục hoặc kiểm tra kết quả; không thay bằng thẻ trắng khác sau khi đã bắt đầu ghi.</p>}
+   <div class="reissue-reader"><label>Đầu đọc thẻ mới<select name="reissueReader" [(ngModel)]="reader" [disabled]="busy()">@for(r of local()?.readers??[];track r){<option [value]="r">{{r}}</option>}</select></label><button type="button" class="button-secondary" (click)="discover()" [disabled]="busy()">Tìm đầu đọc</button></div>
+   @if(message()){<p class="notice" role="status">{{message()}}</p>}
+   <div class="request-actions"><button type="button" class="button-primary" (click)="submit()" [disabled]="busy()||loading()||!reader||!valid()||local()?.busy">{{busy()?'Đang xử lý…':current()?'Tiếp tục / kiểm tra cấp lại':'Xác nhận cấp lại và ghi thẻ'}}</button><span class="muted">PIN thẻ mới: 111111 · Đổi khi sử dụng lần đầu.</span></div>
+  }
+ }
+</section>

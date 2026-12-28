@@ -1,0 +1,12 @@
+<Local_Env_Config>
+<JCKit_Option>
+<ClassPaths/>
+<localJcHomePath/>
+<_OutPutRootDir>D:\download\java_card\public_transport_card\card-crypto-probe\bin</_OutPutRootDir>
+<OutType>EXP JCA CAP</OutType>
+<JavaCardVersion>java_card_kit-2_2_1</JavaCardVersion>
+<_InheritClassPath>1</_InheritClassPath>
+<_debug>1</_debug>
+<_noverify>0</_noverify>
+</JCKit_Option>
+</Local_Env_Config>

@@ -1,0 +1,15 @@
+<section class="management-summary" role="region" aria-label="Trạng thái quản lý">
+ <div class="panel-heading"><div><span class="muted">Trạng thái quản lý </span>@if(state();as s){<span class="badge" [class.badge-ready]="s.status==='ACTIVE'&&!isPinLocked()">{{isPinLocked()&&s.status!=='LOST'?'Bị khóa':label(s.status)}}</span>}@else if(loading()){<span role="status">Đang tải…</span>}</div>
+ @if(auth.hasRole('ADMIN')&&state()&&state()?.status!=='LOST'&&!state()?.reissuePending&&isPinLocked()){<div class="action-row"><button class="button-secondary" (click)="requestUnlock(false)" [disabled]="busy()||loading()">Mở khóa thẻ</button><button class="button-primary" (click)="requestUnlock(true)" [disabled]="busy()||loading()">Mở khóa thẻ và reset mã PIN</button></div>}
+ @if(canWrite()&&state()){<div class="action-row">@if(state()!.status==='SUSPENDED'){<button class="button-secondary" (click)="edit(true)" [disabled]="busy()||loading()">Mở khóa thẻ</button>}<button class="button-quiet" (click)="edit(false)" [disabled]="busy()||loading()" [attr.aria-expanded]="editing()">Đổi trạng thái</button></div>}</div>
+ @if(error()){<p class="error-message" role="alert">{{error()}} <button class="button-quiet" (click)="load()" [disabled]="loading()||busy()">Thử lại</button></p>}
+ @if(message()&&state()?.status!=='LOST'){<p role="status" class="notice">{{message()}}</p>}
+ @if(state()?.reason&&state()?.status!=='LOST'){<p class="detail-footnote">Lý do: {{state()!.reason}}</p>}
+ @if(editing()&&canWrite()&&state()){
+  <form class="card-filters management-form" (ngSubmit)="save()"><label>Trạng thái quản lý mới<select name="status" [(ngModel)]="status" [disabled]="busy()">@for(v of statuses;track v){<option [value]="v">{{label(v)}}</option>}</select></label><label>Lý do thay đổi trạng thái<input name="reason" [(ngModel)]="reason" required maxlength="500" [disabled]="busy()"></label><div class="action-row"><button type="submit" class="button-primary" data-testid="management-save" [disabled]="busy()||loading()||!reason.trim()||status===state()!.status">{{busy()?'Đang lưu…':status==='ACTIVE'?'Xác nhận mở khóa':'Lưu trạng thái'}}</button><button type="button" class="button-secondary" (click)="editing.set(false)" [disabled]="busy()">Hủy</button></div></form>
+  <p class="detail-footnote">Thay đổi quyền sử dụng thẻ trên hệ thống. Khóa do nhập sai PIN cần được xử lý riêng.</p>
+ }
+ <dialog #confirmationDialog class="top-up-dialog" aria-labelledby="management-confirm-title" (cancel)="$event.preventDefault();cancelConfirmation()">
+  @if(confirmation();as c){<div class="top-up-dialog-content"><h2 id="management-confirm-title">Xác nhận đổi trạng thái</h2><p>{{label(state()!.status)}} → <strong>{{label(c.status)}}</strong></p><p>{{c.reason}}</p></div><div class="top-up-dialog-actions"><button type="button" class="button-secondary" autofocus (click)="cancelConfirmation()">Hủy</button><button type="button" class="button-primary" (click)="confirmSave()" [disabled]="busy()">Đồng ý đổi trạng thái</button></div>}
+ </dialog>
+</section>

@@ -72,7 +72,7 @@ public final class ServiceUi {
   Runnable render=()->{days.getChildren().clear();String[] names={"T2","T3","T4","T5","T6","T7","CN"};
    for(int i=0;i<7;i++)days.add(text(names[i],"muted"),i,0);
    YearMonth selected=YearMonth.of(year.getValue(),month.getValue());int offset=selected.atDay(1).getDayOfWeek().getValue()-1;
-   for(int day=1;day<=selected.lengthOfMonth();day++){LocalDate value=selected.atDay(day);Button button=new Button(Integer.toString(day));button.setId("touch-calendar-day-"+day);button.setMinSize(48,44);if(value.equals(picker.getValue()))button.getStyleClass().add("primary-button");button.setOnAction(e->{dialog.setResult(value);dialog.close();});int cell=offset+day-1;days.add(button,cell%7,1+cell/7);}
+   for(int day=1;day<=selected.lengthOfMonth();day++){LocalDate value=selected.atDay(day);Button button=new Button(Integer.toString(day));button.setId("touch-calendar-day-"+day);button.setMinSize(48,44);if(value.equals(picker.getValue()))button.getStyleClass().add("primary-button");Object allowed=picker.getProperties().get("allowed-date");if(allowed instanceof java.util.function.Predicate<?>){@SuppressWarnings("unchecked")var predicate=(java.util.function.Predicate<LocalDate>)allowed;button.setDisable(!predicate.test(value));}button.setOnAction(e->{dialog.setResult(value);dialog.close();});int cell=offset+day-1;days.add(button,cell%7,1+cell/7);}
   };
   month.setOnAction(e->render.run());year.setOnAction(e->render.run());render.run();
   VBox content=new VBox(16,text(label,"section-title"),new HBox(12,field("Tháng",month),field("Năm",year)),days);content.setStyle("-fx-padding: 20;");

@@ -1,5 +1,6 @@
-param([ValidateSet('test','run','probe')][string]$Action = 'test', [int]$Reader = 0, [switch]$Profile)
+param([ValidateSet('test','run','probe')][string]$Action = 'test', [int]$Reader = 0, [switch]$Profile, [switch]$CreditSupport)
 $ErrorActionPreference = 'Stop'
+if ($Profile -and $CreditSupport) { throw 'Choose either Profile or CreditSupport for a probe.' }
 $root = Split-Path $PSScriptRoot -Parent
 if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME/bin/javac.exe")) {
     $env:JAVA_HOME = Split-Path (Split-Path (Get-Command javac -ErrorAction Stop).Source -Parent) -Parent
@@ -14,6 +15,7 @@ switch ($Action) {
         if ($LASTEXITCODE -ne 0) { throw 'Desktop build failed' }
         $arguments = @('-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-cp', (Join-Path $root 'desktop-app/target/classes'), 'vn.transport.desktop.application.PcscProbe', "$Reader")
         if ($Profile) { $arguments += '--profile' }
+        if ($CreditSupport) { $arguments += '--credit-support' }
         & "$env:JAVA_HOME/bin/java.exe" @arguments
     }
 }

@@ -19,33 +19,38 @@ public class DeviceRolesUiSmoke extends Application {
  Node lookup(String id){stage.getScene().getRoot().applyCss();stage.getScene().getRoot().layout();Node content=roles().getSelectionModel().getSelectedItem().getContent();Node local=content.lookup("#"+id);return local==null?stage.getScene().lookup("#"+id):local;}
  TextInputControl field(String id){return (TextInputControl)lookup(id);}
  Button button(String id){return (Button)lookup(id);}
- Label label(String id){return (Label)lookup(id);}
+ Label label(String id){ServiceCounterUiSmoke.revealMoneyFor(id,this::lookup);return (Label)lookup(id);}
  void check(boolean value,String text){if(!value)throw new AssertionError(text);}
  void nav(){check(roles().isVisible()&&roles().getTabs().size()==3&&roles().getTabs().stream().noneMatch(Tab::isDisabled),"Three tabs always available");}
+ void stationLayout(){Node content=roles().getSelectionModel().getSelectedItem().getContent();check(content.lookup("#travel-date")==null&&content.lookup("#recover-travel")==null,"Stations contain no date picker or transaction recovery controls");check(content.lookupAll(".titled-pane").stream().noneMatch(n->n instanceof TitledPane p&&p.getText().equals("Tùy chọn giao dịch")),"Stations contain no transaction options section");}
  void bus(){try{
   nav();check(!lookup("counter-tabs").isVisible(),"Counter requires PIN");roles().getSelectionModel().select(1);
-  check(!lookup("counter-access").isManaged()&&!field("travel-pin").getParent().isManaged(),"No PIN form at station");
+  check(!lookup("counter-access").isManaged()&&!field("travel-pin").getParent().isManaged(),"No PIN form at station");stationLayout();
   await(()->!button("read-travel-state").isDisabled(),()->{button("read-travel-state").fire();await(()->!button("validate-trip").isDisabled(),()->{
    check(fixture.source.get().verifications==0,"Bus read must not VERIFY PIN");button("validate-trip").fire();
    await(()->button("confirm-wallet-fallback").isVisible()&&!button("confirm-wallet-fallback").isDisabled(),()->{
+    walletNotice("xe buýt");
     check(fixture.stationTrips.get()==1&&label("travel-state").getText().contains("0 đ"),"No implicit wallet debit");
     button("confirm-wallet-fallback").fire();await(()->!button("read-travel-state").isDisabled(),()->{
-     check(fixture.stationTrips.get()==2&&label("travel-result").getText().contains("Không đủ tiền"),"Wallet consent is a separate trip");metro();
+     check(fixture.stationTrips.get()==2&&label("travel-result").getText().contains("Số dư không đủ"),"Wallet consent is a separate trip");metro();
     });
    });
   });});
  }catch(Throwable error){fail(error);}}
  void metro(){try{
   roles().getSelectionModel().select(2);await(()->!button("read-travel-state").isDisabled(),()->{
+   stationLayout();
    button("read-travel-state").fire();await(()->!button("validate-trip").isDisabled(),()->{
     button("validate-trip").fire();await(()->!button("read-travel-state").isDisabled(),()->{
      check(fixture.source.get().verifications==0&&fixture.stationTrips.get()==3,"Both stations work without PIN");
+     walletNotice("tàu điện");
      check(fixture.intents.values().stream().filter(i->i.get("kind").equals("TRIP")).allMatch(i->((Number)i.get("route")).intValue()==(i.get("terminalId").equals("BUS-FIXTURE")?1:2)),"Correct credential and route per station");
      snapshot();swapCard();
     });
    });
   });
  }catch(Throwable error){fail(error);}}
+ void walletNotice(String transport){Label notice=label("travel-result");check(notice.getText().equals("Vé tháng "+transport+" chưa được đăng ký. Thanh toán bằng tiền trong ví."),"Unregistered pass identifies the station type and offers wallet payment");check(notice.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("notice-info"))&&!notice.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("notice-error")),"Wallet payment prompt uses blue informational styling");}
  void snapshot(){try{var image=stage.getScene().snapshot(null);var out=new BufferedImage((int)image.getWidth(),(int)image.getHeight(),BufferedImage.TYPE_INT_ARGB);for(int y=0;y<out.getHeight();y++)for(int x=0;x<out.getWidth();x++)out.setRGB(x,y,image.getPixelReader().getArgb(x,y));ImageIO.write(out,"png",Path.of("integration-tests/target/station-no-pin.png").toFile());}catch(Exception error){throw new RuntimeException(error);}}
  void swapCard(){try{
   int polls=fixture.polls.get();await(()->fixture.polls.get()>polls,()->{try{fixture.swap("b".repeat(32),"Khách tiếp theo");await(()->button("validate-trip").isDisabled(),()->{

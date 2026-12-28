@@ -23,8 +23,10 @@ public class CounterLoginUiSmoke extends Application {
  }
  Node find(String id){stage.getScene().getRoot().applyCss();stage.getScene().getRoot().layout();TabPane tabs=(TabPane)stage.getScene().lookup("#counter-tabs");Node local=tabs.getSelectionModel().getSelectedItem().getContent().lookup("#"+id);return local==null?stage.getScene().lookup("#"+id):local;}
  void click(String id){Node node=find(id);Bounds bounds=node.localToScreen(node.getBoundsInLocal());robot.mouseMove(bounds.getCenterX(),bounds.getCenterY());robot.mouseClick(MouseButton.PRIMARY);}
- void enterPin(){try{click("card-pin");await(()->find("card-pin").isFocused(),()->{
-  for(KeyCode key:new KeyCode[]{KeyCode.DIGIT1,KeyCode.DIGIT2,KeyCode.DIGIT3,KeyCode.DIGIT4,KeyCode.DIGIT5,KeyCode.DIGIT6})robot.keyType(key);
+ void enterPin(){try{stage.requestFocus();click("card-pin");phase="pin-focus";await(()->stage.isFocused()&&find("card-pin").isFocused(),()->{
+  phase="pin-typing";
+  // Numeric keypad keys avoid number-row remapping by the Windows input language.
+  for(KeyCode key:new KeyCode[]{KeyCode.NUMPAD1,KeyCode.NUMPAD2,KeyCode.NUMPAD3,KeyCode.NUMPAD4,KeyCode.NUMPAD5,KeyCode.NUMPAD6})robot.keyType(key);
   await(()->((PasswordField)find("card-pin")).getLength()==6,()->{click("start-customer-session");await(()->find("counter-menu").isVisible(),this::compactControls);});
  });}catch(Throwable error){fail(error);}}
  boolean shown(Node node){for(Node current=node;current!=null;current=current.getParent())if(!current.isVisible())return false;return true;}
@@ -44,8 +46,8 @@ public class CounterLoginUiSmoke extends Application {
    click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{fixture.rejectProfileRead=false;click("counter-information");await(()->find("counter-tabs").isVisible()&&!find("read-full-profile").isDisabled()&&((TextInputControl)find("edit-name")).getText().equals("Nguyễn Văn An"),this::wallet);});
   });
  }catch(Throwable error){fail(error);}}
- void wallet(){try{phase="wallet";click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{click("counter-top-up");await(()->!find("read-wallet").isDisabled()&&((Label)find("wallet-state")).getText().contains("0 đ"),this::pass);});}catch(Throwable error){fail(error);}}
- void pass(){try{phase="pass";click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{click("counter-buy-pass");await(()->!find("read-travel-state").isDisabled()&&((Label)find("travel-state")).getText().contains("Chưa có"),this::pinChange);});}catch(Throwable error){fail(error);}}
+ void wallet(){try{phase="wallet";click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{click("counter-top-up");await(()->!find("read-wallet").isDisabled()&&((Label)find("wallet-state")).getText().contains("***"),()->{ServiceCounterUiSmoke.revealMoneyFor("wallet-state",this::find);if(!((Label)find("wallet-state")).getText().contains("0 đ"))throw new AssertionError("Eye must reveal actual wallet");pass();});});}catch(Throwable error){fail(error);}}
+ void pass(){try{phase="pass";click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{click("counter-buy-pass");await(()->!find("read-travel-state").isDisabled()&&((Label)find("travel-state")).getText().contains("Chưa đăng ký"),this::pinChange);});}catch(Throwable error){fail(error);}}
  void pinChange(){try{phase="pin-change";click("counter-all-services");await(()->find("counter-menu").isVisible(),()->{click("counter-change-pin");await(()->((TitledPane)find("pin-change-section")).isExpanded(),()->{
   if(!find("new-pin").isDisabled())throw new AssertionError("Old PIN gate must remain");click("counter-all-services");await(()->find("counter-menu").isVisible(),this::switchTabs);
  });});}catch(Throwable error){fail(error);}}

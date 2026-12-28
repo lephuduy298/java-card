@@ -3,25 +3,23 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService, errorMessage } from './auth';
 @Component({
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
+  styleUrl: './shell.css',
   template: `
     <div class="app-layout">
       <aside class="sidebar">
-        <a class="brand" routerLink="/overview"><span class="brand-symbol">T</span><span>TRANSIT<br><small>ADMINISTRATION</small></span></a>
-        <span class="nav-caption">KHÔNG GIAN LÀM VIỆC</span>
+        <a class="brand" [routerLink]="auth.home()"><span class="brand-symbol">T</span><span>TRANSIT<br><small>ADMINISTRATION</small></span></a>
         <nav aria-label="Điều hướng chính">
-          <a routerLink="/overview" routerLinkActive="active"><span class="nav-icon">◫</span>Tổng quan</a>
-          <a routerLink="/cards" routerLinkActive="active"><span class="nav-icon">▤</span>Danh sách thẻ</a>
-          <a routerLink="/catalog" routerLinkActive="active">Danh mục vé và tuyến</a>
-          <a routerLink="/transactions" routerLinkActive="active">Giao dịch</a>
-          <a routerLink="/reports" routerLinkActive="active">Báo cáo</a>
-          <a routerLink="/reconciliation" routerLinkActive="active">Đối chiếu</a>
-          <a routerLink="/audit-logs" routerLinkActive="active">Nhật ký kiểm toán</a>
-          @if(auth.hasRole('ADMIN')) {<a routerLink="/devices" routerLinkActive="active">Thiết bị</a>}
-          @if(auth.hasRole('ADMIN')) { <a routerLink="/users" routerLinkActive="active"><span class="nav-icon">◎</span>Tài khoản</a> }
-          <a routerLink="/roadmap" routerLinkActive="active"><span class="nav-icon">≡</span>Lộ trình triển khai</a>
+          <a routerLink="/overview" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Tổng quan</span></a>
+          <a routerLink="/cards" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>{{auth.hasRole('ADMIN')?'Danh sách thẻ':'Chi tiết thẻ'}}</span></a>
+          @if(auth.hasRole('ADMIN')){
+          <a routerLink="/catalog" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6V6a1 1 0 0 1 1-1Z"/><path d="M15 5v2m0 4v2m0 4v2"/></svg><span>Danh mục vé và tuyến</span></a>
+          }
+          <a routerLink="/transactions" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg><span>Giao dịch</span></a>
+          @if(auth.hasRole('ADMIN')){
+          <a routerLink="/reports" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 3v17h17M8 16v-5m5 5V7m5 9V4"/></svg><span>Báo cáo</span></a>
+          <a routerLink="/users" routerLinkActive="active"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m3 9v-2a6 6 0 0 0-2-4.5"/></svg><span>Tài khoản</span></a>
+          }
         </nav>
-
-        <div class="sidebar-bottom"><span class="environment-tag">Môi trường cục bộ</span><p>Thẻ quyết định số dư và vé.<br>Website theo dõi dữ liệu đã đồng bộ.</p></div>
       </aside>
       <div class="workspace">
         <header class="topbar"><span>Quản trị hệ thống <span class="topbar-separator">/</span> <strong>Thẻ giao thông</strong></span>
@@ -29,7 +27,7 @@ import { AuthService, errorMessage } from './auth';
             <button class="button-quiet" (click)="logout()" [disabled]="busy()">Đăng xuất</button></div>
         </header>
         <main class="page-content">@if(error()) { <p role="alert" class="error-message">{{error()}}</p> }<router-outlet /></main>
-        <footer class="workspace-footer">Transit Admin <span>W2 · Ví, vé và quản trị</span></footer>
+        <footer class="workspace-footer">Transit <span>Quản trị thẻ giao thông</span></footer>
       </div>
     </div>`
 })

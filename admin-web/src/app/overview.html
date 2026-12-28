@@ -1,0 +1,34 @@
+<div class="page-heading">
+  <div><span class="eyebrow">CHÀO MỪNG ĐẾN VỚI TRANSIT</span><h1>Thẻ giao thông thông minh</h1><p class="muted">Kết nối hành trình, đồng hành cùng vận hành.</p></div>
+</div>
+
+<section class="product-hero" aria-labelledby="product-heading">
+  <div class="product-intro">
+    <span class="product-label">XE BUÝT &amp; TÀU ĐIỆN</span>
+    <h2 id="product-heading">Một chiếc thẻ.<br>Nhiều hành trình.</h2>
+    <p>Transit kết nối thẻ giao thông, ví điện tử và vé tháng trong một hệ thống. Quản lý hồ sơ hành khách, theo dõi giao dịch và tổ chức vận hành tập trung, thuận tiện mỗi ngày.</p>
+    <div class="product-actions"><a class="button-primary" routerLink="/cards">{{auth.hasRole('ADMIN')?'Quản lý thẻ':'Xem chi tiết thẻ'}} <span aria-hidden="true">↗</span></a>@if(auth.hasRole('ADMIN')){<a class="product-secondary" routerLink="/catalog">Khám phá vé và tuyến <span aria-hidden="true">→</span></a>}</div>
+  </div>
+  <div class="product-visual" aria-hidden="true">
+    <div class="route-line route-bus"><i></i><i></i><i></i></div>
+    <div class="route-line route-metro"><i></i><i></i><i></i></div>
+    <div class="transit-card">
+      <div class="transit-card-brand"><span class="card-logo">T</span> TRANSIT <span class="card-contactless">)))</span></div>
+      <span class="card-chip"></span>
+      <strong>Chạm thẻ.<br>Tiếp nối hành trình.</strong>
+      <div class="transit-card-footer"><span>THẺ GIAO THÔNG</span><span>BUS · METRO</span></div>
+    </div>
+    <span class="visual-caption">KẾT NỐI MỖI NGÀY</span>
+  </div>
+</section>
+
+<section class="product-features" aria-labelledby="features-heading">
+  <div class="section-intro"><span class="eyebrow">ĐƠN GIẢN HÓA VẬN HÀNH</span><h2 id="features-heading">Mọi tiện ích trong cùng một hệ thống</h2><p>Không gian làm việc chung cho các nghiệp vụ thẻ giao thông.</p></div>
+  <div class="feature-grid">
+    <article class="feature-card"><span class="feature-number" aria-hidden="true">01</span><h3>{{auth.hasRole('ADMIN')?'Quản lý thẻ tập trung':'Thông tin thẻ của bạn'}}</h3><p>Tra cứu hồ sơ hành khách, thông tin ví, vé và trạng thái thẻ. Tiếp nhận và xử lý các nhu cầu dịch vụ ngay tại quầy.</p><a routerLink="/cards">{{auth.hasRole('ADMIN')?'Mở danh sách thẻ':'Mở chi tiết thẻ'}} <span aria-hidden="true">→</span></a></article>
+    <article class="feature-card"><span class="feature-number" aria-hidden="true">02</span><h3>Vé linh hoạt cho mỗi hành trình</h3>@if(auth.hasRole('ADMIN')){<p>Quản lý danh mục vé xe buýt, tàu điện và vé liên tuyến. Theo dõi bảng giá và ưu đãi cho từng nhóm hành khách.</p><a routerLink="/catalog">Xem vé và tuyến <span aria-hidden="true">→</span></a>}@else{<p>Xem kỳ vé hiện tại, gia hạn hoặc đăng ký kỳ tiếp theo cho thẻ của bạn.</p><a routerLink="/cards" [queryParams]="{action:'pass'}">Mở vé tháng <span aria-hidden="true">→</span></a>}</article>
+    <article class="feature-card"><span class="feature-number" aria-hidden="true">03</span><h3>Theo dõi giao dịch thuận tiện</h3><p>{{auth.hasRole('ADMIN')?'Tra cứu lịch sử nạp tiền, mua vé và di chuyển. Tổng hợp báo cáo để nắm bắt hoạt động và hỗ trợ công việc hằng ngày.':'Tra cứu lịch sử nạp tiền, mua vé và di chuyển của thẻ trong cùng một nơi.'}}</p><a routerLink="/transactions">Tra cứu giao dịch <span aria-hidden="true">→</span></a></article>
+  </div>
+</section>
+
+<section class="product-services" aria-labelledby="services-heading"><div><span class="eyebrow">ĐỒNG HÀNH CÙNG HÀNH KHÁCH</span><h2 id="services-heading">Từ quầy dịch vụ đến mỗi chuyến đi</h2><p>Phát hành thẻ, nạp ví và đăng ký vé tại quầy. Sử dụng thẻ cho các chuyến xe buýt, tàu điện và theo dõi lịch sử trong hệ thống quản trị.</p></div>@if(auth.hasRole('ADMIN')){<a routerLink="/reports">Xem báo cáo hoạt động <span aria-hidden="true">→</span></a>}@else{<a routerLink="/cards">Mở thông tin thẻ <span aria-hidden="true">→</span></a>}</section>

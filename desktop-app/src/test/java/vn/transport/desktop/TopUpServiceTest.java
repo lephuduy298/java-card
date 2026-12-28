@@ -33,9 +33,10 @@ class TopUpServiceTest {
  @BeforeEach void setup() throws Exception {
   server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
   server.createContext("/",e->{try{
+   if(AttemptHttpFixture.begin(e))return;
    String path=e.getRequestURI().getPath();Object body=Map.of();int status=200;
    if(path.endsWith("/csrf"))body=Map.of("token","test");
-   else if(path.endsWith("/login"))body=Map.of("username","staff","roles",List.of("OPERATOR"));
+   else if(path.endsWith("/login"))body=Map.of("username","staff","roles",List.of("ADMIN"));
    else if(path.endsWith("/confirm")){
     var receipt=json.readTree(e.getRequestBody());confirms++;
     intent.put("status",receipt.path("result").asText());intent.put("counter",receipt.path("counter").asInt());intent.put("balanceAfter",receipt.path("balanceAfter").asInt());body=intent;

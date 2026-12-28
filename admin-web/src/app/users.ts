@@ -1,16 +1,47 @@
-import {Component} from '@angular/core';
+import {Component,ElementRef,inject,signal,viewChild} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {Router,RouterLink} from '@angular/router';
 import {firstValueFrom} from 'rxjs';
 import {User,Role,errorMessage} from './auth';
-import {PagedScreen,pagination,notices} from './w2-shared';
-@Component({imports:[FormsModule],template:`<div class="page-heading"><div><h1>Tài khoản hệ thống</h1><p class="muted">Cấp tài khoản và quản lý quyền. Máy chủ bảo vệ tài khoản hiện tại và quản trị viên cuối cùng.</p></div><button class="button-secondary" (click)="load()" [disabled]="loading()||busy">Làm mới</button></div>${notices}
- <section class="panel"><h2>Tạo tài khoản</h2><form class="card-filters" (ngSubmit)="create()"><label>Tên đăng nhập mới<input name="username" [(ngModel)]="username" required maxlength="100" autocomplete="off"></label><label>Họ tên mới<input name="displayName" [(ngModel)]="displayName" required maxlength="200"></label><label>Mật khẩu ban đầu<input name="password" type="password" [(ngModel)]="password" required minlength="12" maxlength="72" autocomplete="new-password"></label><fieldset><legend>Vai trò tài khoản mới</legend>@for(r of roles;track r){<label class="checkbox-label"><input type="checkbox" [name]="'role-'+r" [ngModel]="newRoles.includes(r)" (ngModelChange)="toggleNew(r,$event)">{{roleName(r)}}</label>}</fieldset><button class="button-primary" [disabled]="busy||!username.trim()||!displayName.trim()||!password||!newRoles.length">{{busy?'Đang lưu…':'Tạo tài khoản'}}</button></form></section>
- <section class="panel table-panel registry-note"><div class="table-scroll"><table><thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody>@for(u of items();track u.id){<tr><td><strong>{{u.username}}</strong></td><td><input [attr.aria-label]="'Họ tên '+u.username" [(ngModel)]="u.displayName" required maxlength="200"></td><td>@for(r of roles;track r){<label class="checkbox-label"><input type="checkbox" [attr.aria-label]="roleName(r)+' '+u.username" [ngModel]="u.roles.includes(r)" (ngModelChange)="toggle(u,r,$event)" [disabled]="u.id===auth.user()?.id">{{roleName(r)}}</label>}</td><td><label class="checkbox-label"><input type="checkbox" [attr.aria-label]="'Hoạt động '+u.username" [(ngModel)]="u.enabled" [disabled]="u.id===auth.user()?.id">{{u.enabled?'Hoạt động':'Đã ngưng'}}</label></td><td><button class="button-secondary" [attr.data-testid]="'user-save-'+u.username" (click)="save(u)" [disabled]="busy||!u.displayName.trim()||!u.roles.length">Lưu</button></td></tr>}@empty{<tr><td colspan="5" class="empty-state">{{error()?'Không tải được tài khoản.':'Chưa có tài khoản.'}}</td></tr>}</tbody></table></div>${pagination}</section>`})
+import {PagedScreen} from './w2-shared';
+
+@Component({imports:[FormsModule,RouterLink],templateUrl:'./users.html',styleUrl:'./users.css'})
 export class UsersComponent extends PagedScreen<User>{
- endpoint='/api/v1/admin/users';username='';displayName='';password='';newRoles:Role[]=['OPERATOR'];readonly roles:Role[]=['ADMIN','OPERATOR','AUDITOR'];busy=false;
- roleName(r:Role):string{return {ADMIN:'Quản trị viên',OPERATOR:'Nhân viên',AUDITOR:'Kiểm toán viên'}[r];}
- toggleNew(r:Role,on:boolean):void{this.newRoles=on?[...this.newRoles,r]:this.newRoles.filter(x=>x!==r);}
- toggle(u:User,r:Role,on:boolean):void{u.roles=on?[...u.roles,r]:u.roles.filter(x=>x!==r);}
- async create():Promise<void>{if(this.busy||!this.username.trim()||!this.displayName.trim()||!this.password||!this.newRoles.length)return;this.busy=true;this.error.set('');this.message.set('');try{await this.auth.refreshCsrf();await firstValueFrom(this.http.post(this.endpoint,{username:this.username.trim(),displayName:this.displayName.trim(),password:this.password,roles:this.newRoles}));this.username='';this.displayName='';await this.load();this.message.set('Đã tạo tài khoản.');}catch(e){this.error.set(errorMessage(e));}finally{this.password='';this.busy=false;}}
- async save(u:User):Promise<void>{if(this.busy||!u.displayName.trim()||!u.roles.length)return;this.busy=true;this.error.set('');this.message.set('');try{await this.auth.refreshCsrf();await firstValueFrom(this.http.patch(this.endpoint+'/'+u.id,{displayName:u.displayName.trim(),enabled:u.enabled,roles:u.roles}));await this.load();this.message.set('Đã cập nhật tài khoản.');}catch(e){const message=errorMessage(e);await this.load();this.error.set(message);}finally{this.busy=false;}}
+ endpoint='/api/v1/admin/users';username='';displayName='';password='';newRole:Role='USER';readonly roles:Role[]=['ADMIN','USER'];busy=false;
+ readonly cardCodes:Record<number,string>={};readonly unlinking=signal<User|null>(null);private readonly unlinkDialog=viewChild<ElementRef<HTMLDialogElement>>('unlinkDialog');
+ private readonly router=inject(Router);currentPassword='';newPassword='';confirmationPassword='';
+ canManage():boolean{return this.auth.hasRole('ADMIN');}
+ roleName(r:Role):string{return {ADMIN:'Quản trị viên',USER:'Người dùng'}[r];}
+ setRole(u:User,r:Role):void{if(this.canManage())u.roles=[r];}
+ async create():Promise<void>{
+  if(!this.canManage()||this.busy||!this.username.trim()||!this.displayName.trim()||this.password.length<8)return;
+  this.busy=true;this.error.set('');this.message.set('');
+  try{await this.auth.refreshCsrf();await firstValueFrom(this.http.post(this.endpoint,{username:this.username.trim(),displayName:this.displayName.trim(),password:this.password,roles:[this.newRole]}));this.username='';this.displayName='';await this.load();this.message.set('Đã tạo tài khoản.');}
+  catch(e){this.error.set(errorMessage(e));}finally{this.password='';this.busy=false;}
+ }
+ async save(u:User):Promise<void>{
+  if(!this.canManage()||this.busy||!u.displayName.trim()||u.roles.length!==1)return;
+  this.busy=true;this.error.set('');this.message.set('');
+  try{await this.auth.refreshCsrf();await firstValueFrom(this.http.patch(this.endpoint+'/'+u.id,{displayName:u.displayName.trim(),enabled:u.enabled,roles:u.roles}));await this.load();this.message.set('Đã cập nhật tài khoản.');}
+  catch(e){const message=errorMessage(e);await this.load();this.error.set(message);}finally{this.busy=false;}
+ }
+ async link(u:User):Promise<void>{
+  const cardCode=this.cardCodes[u.id]?.trim();if(!this.canManage()||this.busy||!cardCode)return;
+  this.busy=true;this.error.set('');this.message.set('');
+  try{await this.auth.refreshCsrf();await firstValueFrom(this.http.put(this.endpoint+'/'+u.id+'/card',{cardCode}));delete this.cardCodes[u.id];await this.load();this.message.set('Đã liên kết thẻ với tài khoản.');}
+  catch(e){this.error.set(errorMessage(e));}finally{this.busy=false;}
+ }
+ confirmUnlink(u:User):void{if(!this.canManage()||this.busy)return;this.unlinking.set(u);this.unlinkDialog()?.nativeElement.showModal();}
+ cancelUnlink():void{if(this.busy)return;this.unlinkDialog()?.nativeElement.close();this.unlinking.set(null);}
+ async unlink():Promise<void>{
+  const u=this.unlinking();if(!this.canManage()||!u||this.busy)return;this.busy=true;this.error.set('');this.message.set('');
+  try{await this.auth.refreshCsrf();await firstValueFrom(this.http.delete(this.endpoint+'/'+u.id+'/card'));this.unlinkDialog()?.nativeElement.close();this.unlinking.set(null);await this.load();this.message.set('Đã hủy liên kết thẻ.');}
+  catch(e){this.error.set(errorMessage(e));}finally{this.busy=false;}
+ }
+ async changePassword():Promise<void>{
+  if(this.canManage()||this.busy||!this.currentPassword||this.newPassword.length<8||this.newPassword!==this.confirmationPassword)return;
+  this.busy=true;this.error.set('');
+  try{await this.auth.refreshCsrf();await firstValueFrom(this.http.post('/api/v1/customer/password',{currentPassword:this.currentPassword,newPassword:this.newPassword}));this.auth.user.set(null);await this.router.navigateByUrl('/login');}
+  catch(e){this.error.set(errorMessage(e));}finally{this.currentPassword='';this.newPassword='';this.confirmationPassword='';this.busy=false;}
+ }
 }

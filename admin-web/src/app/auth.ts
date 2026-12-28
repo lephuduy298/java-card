@@ -1,10 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { Router, CanActivateFn } from '@angular/router';
+import { HttpClient, HttpContext, HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { Router, CanActivateFn, CanMatchFn } from '@angular/router';
 import { firstValueFrom, catchError, throwError } from 'rxjs';
 
-export type Role = 'ADMIN' | 'OPERATOR' | 'AUDITOR';
-export interface User { id: number; username: string; displayName: string; enabled: boolean; roles: Role[]; }
+const restoreProbe=new HttpContextToken<boolean>(()=>false);
+export type Role = 'ADMIN' | 'USER';
+export interface UserCard { id:string; cardHandle:string; cardCode:string; }
+export interface User { phoneNumber?:string|null;activationRequired?:boolean;id: number; username: string; displayName: string; enabled: boolean; roles: Role[]; card?:UserCard|null; }
 @Injectable({providedIn: 'root'})
 export class CsrfState { token = ''; header = 'X-CSRF-TOKEN'; }
 @Injectable({providedIn: 'root'})
@@ -16,7 +18,7 @@ export class AuthService {
   private readonly csrf = inject(CsrfState);
   readonly user = inject(SessionState).user;
   async restore(): Promise<void> {
-    try { this.user.set(await firstValueFrom(this.http.get<User>('/api/v1/me'))); }
+    try { this.user.set(await firstValueFrom(this.http.get<User>('/api/v1/me',{context:new HttpContext().set(restoreProbe,true)}))); }
     catch { this.user.set(null); }
   }
   async refreshCsrf(): Promise<void> {
@@ -35,6 +37,10 @@ export class AuthService {
     this.user.set(null); this.csrf.token = '';
   }
   hasRole(role: Role): boolean { return this.user()?.roles.includes(role) ?? false; }
+  home(): string { return '/overview'; }
+  readApi(path: string): string {
+    return this.hasRole('ADMIN') ? path : path.replace('/api/v1/', '/api/v1/customer/workspace/').replace('/workspace/admin/users', '/workspace/users');
+  }
 }
 
 export const securityInterceptor: HttpInterceptorFn = (req, next) => {
@@ -46,13 +52,15 @@ export const securityInterceptor: HttpInterceptorFn = (req, next) => {
   return next(req).pipe(catchError((error: HttpErrorResponse) => {
     if (req.url.startsWith('/api/') && error.status === 401 && !req.url.includes('/auth/login')) {
       session.user.set(null); csrf.token = '';
-      if (router.url !== '/login') void router.navigateByUrl('/login');
+      if (!req.context.get(restoreProbe) && router.url !== '/login') void router.navigateByUrl('/login');
     }
     return throwError(() => error);
   }));
 };
 export const signedIn: CanActivateFn = () => inject(AuthService).user() ? true : inject(Router).createUrlTree(['/login']);
 export const adminOnly: CanActivateFn = () => inject(AuthService).hasRole('ADMIN') ? true : inject(Router).createUrlTree(['/overview']);
+export const adminCards: CanMatchFn = () => inject(AuthService).hasRole('ADMIN');
+export const accountHome: CanActivateFn = () => inject(Router).createUrlTree([inject(AuthService).home()]);
 export function errorMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0 || error.status === 502 || error.status === 503 || error.status === 504)

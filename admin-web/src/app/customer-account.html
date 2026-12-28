@@ -1,0 +1,34 @@
+@if(error()){<p class="error-message" role="alert">{{error()}}</p>}
+@if(notice()){<p class="notice" role="status">{{notice()}}</p>}
+@if(loading()){<p role="status">Đang đọc thẻ…</p>}
+@if(busy()){<p role="status">Đang thực hiện giao dịch trên thẻ…</p>}
+@if(retry();as r){<p>Lần gửi trước chưa nhận đủ phản hồi. Thử lại cùng giao dịch để kiểm tra kết quả, tránh ghi trùng.</p><button class="button-primary" [disabled]="busy()||loading()||!data()?.card" (click)="execute(r)">Thử lại giao dịch</button>}
+@else if(shop();as s){
+ @if(kind()==='TOP_UP'){
+  <section class="top-up" aria-label="Nạp tiền từ website"><form (ngSubmit)="prepare()">
+   <div class="top-up-heading"><label for="customer-top-up-amount">Số tiền nạp</label><button type="button" class="button-quiet" (click)="load()" [disabled]="busy()||loading()">Đọc lại thẻ</button></div>
+   <div class="top-up-amount"><input id="customer-top-up-amount" name="amount" type="number" inputmode="numeric" min="1" max="5000000" step="1" required [(ngModel)]="amount" [disabled]="busy()"><span aria-hidden="true">đ</span></div>
+   <div class="top-up-presets" aria-label="Chọn nhanh số tiền">@for(value of amounts;track value){<button type="button" [class.is-selected]="amount===value" [attr.aria-pressed]="amount===value" (click)="amount=value" [disabled]="busy()">{{money(value)}}</button>}</div>
+   <p class="top-up-limit">Tối đa 5.000.000 đ / lần. Nạp tiền mô phỏng vào thẻ của bạn.</p>
+   <p>Số dư trên thẻ: <strong>{{money(s.balance)}}</strong></p>
+   <div class="top-up-footer"><button type="submit" class="button-primary issuance-submit" [disabled]="busy()||!validAmount()">Xác nhận nạp tiền</button></div>
+  </form></section>
+ }@else{
+  <section class="pass-service"><div class="pass-toolbar"><span>Chọn gói vé</span><button class="button-quiet" (click)="load()" [disabled]="busy()||loading()">Đọc lại thẻ</button></div>
+   <div class="pass-products" role="group" aria-label="Gói vé tháng">@for(p of s.products;track p.scope){<button type="button" class="pass-product" [class.is-selected]="scope===p.scope" [attr.aria-pressed]="scope===p.scope" [attr.aria-label]="p.name+' · '+codes[p.scope-1]" (click)="scope=p.scope" [disabled]="busy()"><span class="pass-code">{{codes[p.scope-1]}}</span><strong>{{p.name}}</strong>@if(p.fee!==p.basePrice){<s>{{money(p.basePrice)}}</s>}<span class="pass-price">{{money(p.fee)}}</span><small>30 ngày</small></button>}</div>
+   @if(selected();as p){
+    <div class="pass-period" data-testid="pass-period">Hiệu lực: {{p.start|date:'dd/MM/yyyy'}} – {{p.end|date:'dd/MM/yyyy'}}</div>
+    <fieldset class="pass-payment"><legend>Thanh toán</legend><label class="is-selected"><input type="radio" name="pass-payment" aria-label="Số dư ví" checked disabled><span><strong>Số dư ví</strong><small>Trừ tiền trên thẻ</small></span></label></fieldset>
+    <div class="pass-wallet"><span>Số dư ví <strong>{{money(s.balance)}}</strong></span></div>
+    @if(s.balance<p.fee){<p class="error-message">Số dư không đủ.</p><button class="button-quiet" (click)="topUpRequested.emit()" [disabled]="busy()">Nạp tiền</button>}
+    <div class="pass-footer"><div><small>Thanh toán bằng ví</small><strong>{{money(p.fee)}}</strong></div><button type="button" class="button-primary" (click)="prepare()" [disabled]="busy()||s.balance<p.fee">{{actionVerb()}}</button></div>
+   }
+  </section>
+ }
+}@else if(!loading()&&!busy()){<button class="button-secondary" (click)="load()">Đọc lại thẻ</button>}
+<dialog #confirmationDialog class="top-up-dialog" [attr.aria-labelledby]="kind()==='TOP_UP'?'customer-top-up-confirm':'customer-pass-confirm'" (cancel)="$event.preventDefault();clearSecrets()">
+ @if(confirmation();as c){<div class="top-up-dialog-content">
+  <h2 [id]="kind()==='TOP_UP'?'customer-top-up-confirm':'customer-pass-confirm'">{{c.kind==='TOP_UP'?'Xác nhận nạp tiền':'Xác nhận vé tháng'}}</h2><p>Thẻ {{data()?.card?.cardCode}}</p><strong class="top-up-confirm-amount">{{money(c.body.amount??c.body.expectedFee??0)}}</strong>
+  @if(c.kind==='PASS'){<p>Bắt đầu {{c.body.start|date:'dd/MM/yyyy'}}. Thanh toán bằng số dư ví.</p>}@else{<p>Đây là nạp tiền mô phỏng, ghi trực tiếp vào thẻ.</p>}
+ </div><div class="top-up-dialog-actions"><button type="button" class="button-secondary" (click)="clearSecrets()">Hủy</button><button type="button" class="button-primary" (click)="execute(c)" [disabled]="busy()">{{c.kind==='TOP_UP'?'Xác nhận giao dịch':'Xác nhận thanh toán'}}</button></div>}
+</dialog>

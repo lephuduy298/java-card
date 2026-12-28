@@ -1,0 +1,16 @@
+# Explicit new-database profile. No default key, password or connection to the old schema.
+spring:
+  datasource:
+    url: ${CRYPTO_DB_URL}
+    username: ${CRYPTO_DB_USERNAME}
+    password: ${CRYPTO_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/encrypted
+app:
+  storage:
+    encrypted: true
+    key-file: ${CRYPTO_DB_KEY_FILE}
+  bootstrap:
+    enabled: false
+  terminal:
+    local-bootstrap: false

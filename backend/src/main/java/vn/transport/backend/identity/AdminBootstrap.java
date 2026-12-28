@@ -13,6 +13,7 @@ public class AdminBootstrap implements ApplicationRunner {
     private static final Logger LOG = LoggerFactory.getLogger(AdminBootstrap.class);
     private final boolean enabled;
     private final JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired private UserStore users;
     private final PasswordEncoder encoder;
     private final String username, password;
     public AdminBootstrap(JdbcTemplate jdbc, PasswordEncoder encoder,
@@ -30,13 +31,14 @@ public class AdminBootstrap implements ApplicationRunner {
         if (!enabled || (username.isBlank() && password.isBlank())) return;
         if (!username.matches("[a-zA-Z0-9._-]{3,64}") || password.length()<12 || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)
             throw new IllegalStateException("Bootstrap requires a valid username, at least 12 password characters and at most 72 UTF-8 bytes");
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username=?", Long.class, username) != 0) {
+        String token=users.loginToken(username);
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username=?", Long.class, token) != 0) {
             LOG.info("Bootstrap account already exists; account credentials and roles are preserved.");
             return;
         }
-        jdbc.update("INSERT INTO users(username,display_name,password_hash) VALUES(?,?,?)", username, "Quản trị viên", encoder.encode(password));
-        jdbc.update("INSERT INTO user_roles(user_id,role_name) SELECT id,'ADMIN' FROM users WHERE username=?", username);
-        jdbc.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'ADMIN_BOOTSTRAP','SUCCESS')", username);
+        long id=users.create(username,"Quản trị viên",encoder.encode(password),null,false);
+        jdbc.update("INSERT INTO user_roles(user_id,role_name) VALUES(?,'ADMIN')",id);
+        jdbc.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'ADMIN_BOOTSTRAP','SUCCESS')",token);
         LOG.info("Bootstrap admin account created. Credentials are configured in app.bootstrap; passwords are not logged.");
     }
     private static boolean isLoopback(String address) {

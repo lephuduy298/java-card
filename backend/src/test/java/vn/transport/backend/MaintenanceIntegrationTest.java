@@ -58,12 +58,12 @@ class MaintenanceIntegrationTest {
   UUID id=UUID.randomUUID();service.reserve(request(id,1,"Web Change"),actor,null,false,true);
   assertThrows(IssuanceFailure.class,()->service.claim(id,"other",terminal,true));
   service.claim(id,actor,terminal,false);assertEquals(terminal,service.owned(id,actor,terminal).terminalId());
-  mvc.perform(get("/api/v1/cards/by-handle/"+handle+"/maintenance").with(user("audit").roles("AUDITOR"))).andExpect(status().isOk()).andExpect(jsonPath("masked").value(true)).andExpect(jsonPath("snapshot").doesNotExist());
-  mvc.perform(get("/api/v1/cards/by-handle/"+handle+"/maintenance").with(user("other").roles("OPERATOR"))).andExpect(status().isForbidden());
-  mvc.perform(post("/api/v1/card-operations").with(user("audit").roles("AUDITOR")).with(csrf()).contentType("application/json").content("{} ")).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/cards/by-handle/"+handle+"/maintenance").with(user("audit").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/cards/by-handle/"+handle+"/maintenance").with(user("other").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/card-operations").with(user("audit").roles("USER")).with(csrf()).contentType("application/json").content("{} ")).andExpect(status().isForbidden());
  }
  @Test void secretFieldsAndInvalidImageRejected() throws Exception {
-  mvc.perform(post("/api/v1/card-operations").with(user(actor).roles("OPERATOR")).with(csrf()).contentType("application/json").content("{\"pin\":\"123456\"}")).andExpect(status().isBadRequest());
+  mvc.perform(post("/api/v1/card-operations").with(user(actor).roles("ADMIN")).with(csrf()).contentType("application/json").content("{\"pin\":\"123456\"}")).andExpect(status().isBadRequest());
   assertThrows(IssuanceFailure.class,()->service.reserve(new MaintenanceService.Request(UUID.randomUUID(),handle,"PHOTO",1,null,null,null,2049,"a".repeat(64)),actor,terminal,false,false));
   assertThrows(IssuanceFailure.class,()->service.reserve(new MaintenanceService.Request(UUID.randomUUID(),handle,"PIN",1,null,null,null,0,"a".repeat(64)),actor,terminal,false,false));
  }

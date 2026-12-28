@@ -73,14 +73,14 @@ class TopUpIntegrationTest {
  }
  @Test void roleTerminalAndMaskedReadContract() throws Exception {
   String path="/api/v1/cards/by-handle/"+handle+"/wallet";
-  mvc.perform(get(path).with(user("audit").roles("AUDITOR"))).andExpect(status().isOk()).andExpect(jsonPath("masked").value(true)).andExpect(jsonPath("snapshot").doesNotExist()).andExpect(jsonPath("transactions").doesNotExist());
-  mvc.perform(get(path).with(user("other").roles("OPERATOR"))).andExpect(status().isForbidden());
+  mvc.perform(get(path).with(user("audit").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(get(path).with(user("other").roles("USER"))).andExpect(status().isForbidden());
   mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andExpect(status().isOk()).andExpect(jsonPath("transactions").isArray());
   String body="{\"id\":\""+UUID.randomUUID()+"\",\"cardHandle\":\""+handle+"\",\"expectedCounter\":0,\"balanceBefore\":0,\"amount\":1}";
-  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("OPERATOR")).with(csrf()).contentType("application/json").content(body)).andExpect(status().isForbidden());
-  mvc.perform(post("/api/v1/terminal/top-ups").with(user("audit").roles("AUDITOR")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body)).andExpect(status().isForbidden());
-  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("OPERATOR")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body.replace("\"amount\":1", "\"amount\":1.5"))).andExpect(status().isBadRequest());
-  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("OPERATOR")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("status").value("PENDING"));
+  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("ADMIN")).with(csrf()).contentType("application/json").content(body)).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/terminal/top-ups").with(user("audit").roles("USER")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body)).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("ADMIN")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body.replace("\"amount\":1", "\"amount\":1.5"))).andExpect(status().isBadRequest());
+  mvc.perform(post("/api/v1/terminal/top-ups").with(user(actor).roles("ADMIN")).with(csrf()).header("X-Terminal-Id",terminal).header("X-Terminal-Key","e".repeat(64)).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("status").value("PENDING"));
  }
 }
 

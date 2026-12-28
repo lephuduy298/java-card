@@ -25,17 +25,20 @@ public class SecurityConfig {
     @Bean HttpSessionCsrfTokenRepository csrfRepository() { return new HttpSessionCsrfTokenRepository(); }
     @Bean ChangeSessionIdAuthenticationStrategy sessionStrategy() { return new ChangeSessionIdAuthenticationStrategy(); }
     @Bean SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper mapper, org.springframework.jdbc.core.JdbcTemplate jdbc,
-            HttpSessionSecurityContextRepository context, HttpSessionCsrfTokenRepository csrf, vn.transport.backend.bridge.BridgeGrants grants) throws Exception {
+            HttpSessionSecurityContextRepository context, HttpSessionCsrfTokenRepository csrf, vn.transport.backend.bridge.BridgeGrants grants, UserStore users) throws Exception {
         http.securityContext(c -> c.securityContextRepository(context))
+            .addFilterAfter(new AccountAccessFilter(jdbc,users,mapper),org.springframework.security.web.context.SecurityContextHolderFilter.class)
             .addFilterBefore(new vn.transport.backend.bridge.BridgeGrantFilter(grants,jdbc,mapper),CsrfFilter.class)
             .addFilterBefore(new vn.transport.backend.issuance.TerminalCredentialFilter(jdbc,mapper),org.springframework.security.web.access.intercept.AuthorizationFilter.class)
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
             .csrf(c -> c.ignoringRequestMatchers(r -> r.getAttribute("bridgeGrant")!=null).csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/login", "/api/v1/health", "/error").permitAll()
+                .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/login", "/api/v1/auth/account-code", "/api/v1/health", "/error").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                .requestMatchers("/api/v1/terminal/**").hasAnyRole("ADMIN","OPERATOR","TERMINAL")
-                .requestMatchers("/api/v1/**").hasAnyRole("ADMIN", "OPERATOR", "AUDITOR")
+                .requestMatchers("/api/v1/me").hasAnyRole("ADMIN","USER")
+                .requestMatchers("/api/v1/customer/**").hasRole("USER")
+                .requestMatchers("/api/v1/terminal/**").hasAnyRole("ADMIN","TERMINAL")
+                .requestMatchers("/api/v1/**").hasRole("ADMIN")
                 .anyRequest().denyAll())
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req,res,ex) -> write(mapper,res,401,"AUTH_REQUIRED","Vui lòng đăng nhập."))

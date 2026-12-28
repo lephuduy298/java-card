@@ -36,7 +36,7 @@ public class WebWorkEndToEnd {
    var browser=new ObjectMapper().readTree(Files.readString(browserFile));UUID request=UUID.fromString(browser.path("id").asText());
    if(backend.previewIssuance(request).status().equals("ISSUING")) {
     var reader=new Lossy();var cc=new CardClient(reader);cc.connect("test");try(var j=new IssuanceJournal(output.resolve(UUID.randomUUID()+".sqlite"))){
-     var ack=new vn.transport.desktop.application.IssuanceService(cc,backend,j).issueRequest(request,"123456".toCharArray());var observed=new MaintenanceService(cc,backend,j).read("123456".toCharArray());
+     var ack=new vn.transport.desktop.application.IssuanceService(cc,backend,j).issueRequest(request,new char[0]);var observed=new MaintenanceService(cc,backend,j).read(ack.pinChangeRequired()?"111111".toCharArray():"123456".toCharArray());
      check(backend.operationRequests().stream().noneMatch(o->o.id().equals(ack.photoOperationId())),"Completed photo excluded from counter operation queue");
      check(ack.cardCode().equals(browser.path("cardCode").asText())&&observed.profile().name().equals("Nguyễn Web Trình Duyệt")&&observed.metadata().photoLength()>0&&j.pending()==null,"Actual browser-created request -> card and photo");
      Files.writeString(output.resolve("browser-completed.json"),"{\"id\":\""+request+"\",\"status\":\"PASS\"}");System.out.println("PASS: actual browser-created issuance received by counter, profile/photo readback and confirmation.");
@@ -53,12 +53,14 @@ public class WebWorkEndToEnd {
    var draft=web.prepare("Chuẩn Bị Trên Website",picture(0x187d74));cardId=UUID.fromString(draft.path("id").asText());
    check(backend.issuanceRequests().stream().anyMatch(i->i.id().equals(cardId)),"Counter issuance queue");
    var issued=issue.issueRequest(cardId,"123456".toCharArray());check(journal.pending()==null&&source.initializations==1&&source.photoCommits==1,"Profile and initial photo complete");
-   var read=maintain.read("123456".toCharArray());check(read.metadata().revision()==2&&read.photo().length>0,"Initial photo revision2");
+   var read=maintain.read("111111".toCharArray());check(read.metadata().revision()==2&&read.photo().length>0,"Initial photo revision2");
    check(backend.operation(issued.photoOperationId()).status().equals("CONFIRMED"),"Initial photo acknowledged");
    try{backend.operationPhoto(issued.photoOperationId());throw new AssertionError("Photo payload retained");}catch(BackendClient.Failure expected){check(expected.status()==409,"Payload no longer available");}
-   var photo=web.post("/api/v1/card-photo-requests",Map.of("id",UUID.randomUUID().toString(),"cardHandle",issued.cardHandle(),"expectedRevision",2,"photoBase64",picture(0xcc7744)));UUID photoId=UUID.fromString(photo.path("id").asText());
-   maintain.submit("PROFILE",null,null,0,"123456".toCharArray(),new char[0],null,photoId);check(maintain.read("123456".toCharArray()).metadata().revision()==3,"Photo from web, no desktop file selection");
-   var profile=web.post("/api/v1/card-operations",Map.of("id",UUID.randomUUID().toString(),"cardHandle",issued.cardHandle(),"kind","PROFILE","expectedRevision",3,"fullName","Hồ Sơ Từ Web Mới","birthDate","1998-02-03","priorityCode",2));
+   maintain.submit("PIN",null,null,0,"111111".toCharArray(),"123456".toCharArray(),null,null);
+   check(!backend.requiresPinChange(issued.cardHandle()),"Initial PIN change activates the issued card");
+   var photo=web.post("/api/v1/card-photo-requests",Map.of("id",UUID.randomUUID().toString(),"cardHandle",issued.cardHandle(),"expectedRevision",3,"photoBase64",picture(0xcc7744)));UUID photoId=UUID.fromString(photo.path("id").asText());
+   maintain.submit("PROFILE",null,null,0,"123456".toCharArray(),new char[0],null,photoId);check(maintain.read("123456".toCharArray()).metadata().revision()==4,"Photo from web, no desktop file selection");
+   var profile=web.post("/api/v1/card-operations",Map.of("id",UUID.randomUUID().toString(),"cardHandle",issued.cardHandle(),"kind","PROFILE","expectedRevision",4,"fullName","Hồ Sơ Từ Web Mới","birthDate","1998-02-03","priorityCode",2));
    maintain.submit("PROFILE",null,null,0,"123456".toCharArray(),new char[0],null,UUID.fromString(profile.path("id").asText()));
    maintain.submit("PIN",null,null,0,"123456".toCharArray(),"654321".toCharArray(),null,null);
    check(maintain.read("654321".toCharArray()).profile().name().equals("Hồ Sơ Từ Web Mới"),"Profile web and PIN local");

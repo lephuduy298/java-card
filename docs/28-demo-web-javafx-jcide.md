@@ -1,5 +1,7 @@
 # Demo Web – JavaFX – JCIDE
 
+Nếu ví/vé trả `6F00` trên JAVACOS Contact Reader T=0, cần CAP và JavaFX có bản sửa tương thích T=0; xem [hướng dẫn cập nhật và nạp tiền](34-nap-tien-va-loi-pcsc-t0.md).
+
 Cập nhật 21/12/2026. JavaFX luôn hiện ba tab quầy, trạm xe buýt và trạm tàu điện; chỉ quầy cần PIN. Một lần quét xác nhận một lượt đi, không có check-in/check-out. Xem [thiết lập và kiểm thử bản ba tab](30-ba-tab-va-tram-khong-pin.md).
 
 ## Giao diện quầy cảm ứng
@@ -32,7 +34,7 @@ Các origin demo được chấp nhận tự động: `http://127.0.0.1:4200` v�
 ## Phát hành và nạp trên web
 
 1. Danh sách thẻ → Chuẩn bị phát hành. Website tự tìm bridge; có thể bấm Tìm đầu đọc cục bộ để thử lại.
-2. Chọn đúng reader, nhập hồ sơ/ảnh/PIN và phát hành. PIN chỉ gửi tới loopback, không qua backend.
+2. Chọn đúng reader, nhập hồ sơ/ảnh và phát hành. Thẻ mới có PIN mặc định `111111`; website không yêu cầu nhập PIN lúc tạo. Tại JavaFX, nhập PIN mặc định rồi đổi PIN trước khi dùng dịch vụ hoặc đi trạm. Xem [luồng đổi PIN lần đầu](33-pin-mac-dinh-va-doi-pin-lan-dau.md).
 3. Mở chi tiết thẻ → Ví và lịch sử nạp tiền → Nạp tiền vào thẻ đang kết nối. Chọn đúng reader, số tiền, PIN rồi Nạp tiền từ web.
 4. Nạp từ 1 đến 5.000.000đ/lần, trần ví 10.000.000đ. Bridge kiểm tra đúng cardHandle trước PIN/ghi; web không đặt số dư trực tiếp.
 5. Cùng một UUID được giữ qua timeout/reload. Nút Tiếp tục yêu cầu chưa gửi chỉ xuất hiện khi yêu cầu chưa được dispatch hoặc bridge xác nhận chắc chắn chưa ghi. Các kết quả chưa rõ chỉ được đối chiếu.

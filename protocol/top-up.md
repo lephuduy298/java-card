@@ -1,5 +1,9 @@
 # Ví và nạp tiền (protocol 2)
 
+Luồng web mới dùng các lệnh `17`, `80..85` và xác thực quyền quầy; xem [đặc tả nạp tại quầy](counter-top-up.md). Các lệnh `60..62` dưới đây là luồng cũ. Trên thẻ đã cấp quyền nạp mới, `61` bị từ chối kể cả khi PIN đúng. Chỉ luồng cũ có mức chứng cứ `TERMINAL_REPORTED`; luồng mới lưu biên nhận có AES-CMAC.
+
+Cập nhật PC/SC T=0: mã logic `60..62` được truyền thành `70..72`; applet hỗ trợ cả hai nhóm và báo capability `0x3F`. Layout dữ liệu giữ nguyên. Xem [bản sửa và cách nạp tiền](../docs/34-nap-tien-va-loi-pcsc-t0.md).
+
 MVP dữ liệu giả, mức chứng cứ `TERMINAL_REPORTED`; chưa AES hoặc chữ ký thiết bị.
 GET_STATUS vẫn trả protocolVersion `2`; capability flags thêm mask `0x04` (tổng hiện tại `0x07`). Không đổi APDU phát hành hoặc maintenance.
 

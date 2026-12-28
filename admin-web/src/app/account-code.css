@@ -1,0 +1,45 @@
+:host { display: block; }
+.account-access { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2.5rem 1.25rem; background: #f4f7fa; }
+.access-brand { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.5rem; color: var(--navy); font-size: .9rem; font-weight: 750; letter-spacing: .08rem; }
+.access-brand-symbol { display: grid; place-items: center; width: 38px; height: 38px; background: var(--teal); color: #fff; border-radius: 11px; font-size: 1.25rem; }
+.access-brand small { display: block; margin-top: .15rem; color: var(--muted); font-size: .7rem; font-weight: 400; letter-spacing: 0; }
+.access-card { width: 100%; max-width: 480px; padding: 1.8rem 2rem; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 40px #102f4107; }
+.access-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; }
+.access-back:hover { color: var(--teal); }
+.access-heading { margin: 1.5rem 0 1.7rem; }
+.access-icon { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 1rem; border-radius: 13px; background: #eaf5f3; color: var(--teal); }
+.access-heading h1 { margin: 0 0 .6rem; color: var(--navy); font-size: 1.65rem; letter-spacing: -.045rem; line-height: 1.25; }
+.access-heading p { margin: 0; color: var(--muted); font-size: .875rem; line-height: 1.65; }
+.access-form { display: grid; gap: 1.15rem; }
+.access-field { display: grid; gap: .45rem; min-width: 0; }
+.access-field label { color: #263f4f; font-size: .825rem; font-weight: 600; }
+.access-field input { width: 100%; min-width: 0; height: 47px; padding: .7rem .85rem; border: 1px solid #d5e0e6; border-radius: 8px; background: #fff; color: var(--navy); font-size: .875rem; transition: border-color .15s, box-shadow .15s; }
+.access-field input::placeholder { color: #96a3ad; font-size: .825rem; }
+.access-field input:focus-visible { border-color: var(--teal); outline: 0; box-shadow: 0 0 0 3px #007e7914; }
+.access-field input[aria-invalid=true] { border-color: #d98a8a; }
+.access-code-input { font-variant-numeric: tabular-nums; letter-spacing: .025rem; }
+.access-password { position: relative; }
+.access-password input { padding-right: 3.7rem; }
+.access-password input::-ms-reveal, .access-password input::-ms-clear { display: none; }
+.password-toggle { position: absolute; top: 6px; right: 6px; height: 35px; min-width: 43px; padding: .3rem .5rem; background: transparent; border: 0; color: #53707d; font-size: .75rem; font-weight: 500; }
+.password-toggle:hover { color: var(--teal); background: #f0f7f6; }
+.field-hint, .field-feedback { margin: 0; font-size: .75rem; line-height: 1.5; }
+.field-hint { color: #7b8b96; }
+.field-feedback { color: #b04848; }
+.field-feedback[hidden] { display: none; }
+.access-submit { display: flex; align-items: center; justify-content: center; gap: .7rem; min-height: 47px; width: 100%; margin-top: .25rem; padding: .8rem 1rem; border-radius: 8px; font-size: .875rem; font-weight: 600; }
+.access-submit:disabled { background: #a3c8c4; border-color: #a3c8c4; color: #fff; opacity: 1; }
+.access-error { margin: 0; }
+.access-note { margin: 1.4rem 0 0; padding-top: 1.1rem; border-top: 1px solid #edf1f4; color: #81909c; font-size: .73rem; line-height: 1.6; text-align: center; }
+.access-help { margin: 1.1rem 0 0; color: #83939e; font-size: .75rem; text-align: center; }
+.access-success { text-align: center; }
+.access-success>span { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 1rem; border-radius: 50%; color: #227552; background: #e7f5ee; font-size: 1.4rem; }
+.access-success p { color: #263f4f; font-size: .9rem; }
+.access-success small { display: block; margin-top: .45rem; color: var(--muted); font-size: .825rem; }
+@media(max-width:520px) {
+ .account-access { justify-content: flex-start; padding: 1.5rem 1rem; }
+ .access-brand { margin-bottom: 1.2rem; }
+ .access-card { padding: 1.4rem 1.25rem; border-radius: 13px; }
+ .access-heading { margin: 1.2rem 0 1.4rem; }
+ .access-heading h1 { font-size: 1.5rem; }
+}

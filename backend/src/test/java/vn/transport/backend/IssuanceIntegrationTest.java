@@ -23,17 +23,17 @@ class IssuanceIntegrationTest {
         if(!"transport_admin_test".equals(jdbc.queryForObject("SELECT DATABASE()",String.class))) throw new IllegalStateException("Test DB required");
         jdbc.update("INSERT INTO terminals(terminal_id,name,role,key_hash) VALUES(?,'Test','QUAY_DICH_VU',?) ON DUPLICATE KEY UPDATE key_hash=VALUES(key_hash),enabled=1",TERMINAL,vn.transport.backend.issuance.TerminalBootstrap.hash(TOKEN));
     }
-    private Map<String,Object> request(UUID id,String name) { return Map.of("clientRequestId",id,"fullName",name,"birthDate","2000-02-29","priorityCode",2); }
+    private Map<String,Object> request(UUID id,String name) { return Map.of("clientRequestId",id,"fullName",name,"birthDate","2000-02-29","priorityCode",2,"phoneNumber","0900000000"); }
     private JsonNode reserve(UUID id,String name) throws Exception {
-        return json.readTree(mvc.perform(post("/api/v1/terminal/issuances").with(user("issuer_a").roles("OPERATOR")).with(csrf())
+        return json.readTree(mvc.perform(post("/api/v1/terminal/issuances").with(user("issuer_a").roles("ADMIN")).with(csrf())
             .header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request(id,name))))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
     private Map<String,Object> confirmation(JsonNode c) {
-        return Map.of("protocolVersion",2,"profileVersion",1,"cardHandle",c.path("cardHandle").asText(),"cardCode",c.path("cardCode").asText(),"fullName",c.path("fullName").asText(),"birthDate","2000-02-29","priorityCode",2);
+        return Map.of("protocolVersion",2,"profileVersion",1,"cardHandle",c.path("cardHandle").asText(),"cardCode",c.path("cardCode").asText(),"fullName",c.path("fullName").asText(),"birthDate","2000-02-29","priorityCode",2,"phoneNumber",c.path("phoneNumber").asText());
     }
     private ResultActions write(String path,Object data) throws Exception {
-        return mvc.perform(post(path).with(user("issuer_a").roles("OPERATOR")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(data)));
+        return mvc.perform(post(path).with(user("issuer_a").roles("ADMIN")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(data)));
     }
     @Test void reservationIdempotentButDifferentPayloadAndActorAreRejected() throws Exception {
         UUID id=UUID.randomUUID(); JsonNode first=reserve(id,"Nguyễn Văn An"),again=reserve(id,"Nguyễn Văn An");
@@ -44,7 +44,7 @@ class IssuanceIntegrationTest {
         String next=reserve(UUID.randomUUID(),"Nguyễn Văn Bình").path("cardCode").asText();
         assertEquals(sequence+1,Long.parseLong(next.substring(6)));
         write("/api/v1/terminal/issuances",request(id,"Other")).andExpect(status().isConflict());
-        mvc.perform(post("/api/v1/terminal/issuances").with(user("issuer_b").roles("OPERATOR")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)
+        mvc.perform(post("/api/v1/terminal/issuances").with(user("issuer_b").roles("ADMIN")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)
             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(request(id,"Nguyễn Văn An")))).andExpect(status().isForbidden());
     }
     @Test void legacyCardCodesRemainUnchangedWhenRequestIsRetriedOrConfirmed() throws Exception {
@@ -60,7 +60,7 @@ class IssuanceIntegrationTest {
     @Test void browserSessionAloneBadKeyDisabledTerminalAndAuditorCannotIssue() throws Exception {
         String payload=json.writeValueAsString(request(UUID.randomUUID(),"Name"));
         mvc.perform(post("/api/v1/terminal/issuances").with(user("admin").roles("ADMIN")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/terminal/issuances").with(user("auditor").roles("AUDITOR")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/terminal/issuances").with(user("auditor").roles("USER")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/terminal/issuances").with(user("admin").roles("ADMIN")).with(csrf()).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key","b".repeat(64)).contentType(MediaType.APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
         jdbc.update("UPDATE terminals SET enabled=0 WHERE terminal_id=?",TERMINAL);
         write("/api/v1/terminal/issuances",request(UUID.randomUUID(),"Name")).andExpect(status().isForbidden());
@@ -76,22 +76,22 @@ class IssuanceIntegrationTest {
     }
     @Test void listAndDetailRespectStaffScopeAndMaskAuditorPii() throws Exception {
         JsonNode c=reserve(UUID.randomUUID(),"Scope Name");String id=c.path("id").asText();
-        mvc.perform(get("/api/v1/cards/"+id).with(user("issuer_b").roles("OPERATOR"))).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/cards?q="+c.path("cardCode").asText()).with(user("issuer_a").roles("OPERATOR")))
+        mvc.perform(get("/api/v1/cards/"+id).with(user("issuer_b").roles("USER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/cards?q="+c.path("cardCode").asText()).with(user("issuer_a").roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(jsonPath("total").value(1)).andExpect(jsonPath("items[0].fullName").value("Scope Name"));
-        mvc.perform(get("/api/v1/cards/"+id).with(user("audit").roles("AUDITOR"))).andExpect(status().isOk()).andExpect(jsonPath("fullName").value("Đã ẩn")).andExpect(jsonPath("birthDate").isEmpty()).andExpect(jsonPath("priorityCode").value(-1));
+        mvc.perform(get("/api/v1/cards/"+id).with(user("audit").roles("USER"))).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/cards?size=101").with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/cards?status=BAD").with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
     }
     @Test void invalidProfilesNeverReserveAndPinIsNotAcceptedInHttp() throws Exception {
         write("/api/v1/terminal/issuances",request(UUID.randomUUID(),"ế".repeat(41))).andExpect(status().isBadRequest());
-        var future=new HashMap<>(request(UUID.randomUUID(),"Name"));future.put("birthDate","2099-01-01");write("/api/v1/terminal/issuances",future).andExpect(status().isBadRequest());
+        var future=new HashMap<>(request(UUID.randomUUID(),"Name"));future.put("birthDate","2099-01-01");write("/api/v1/terminal/issuances",future).andExpect(status().isBadRequest()).andExpect(jsonPath("message").value("Ngày sinh từ 1900 đến hôm nay."));
         var secret=new HashMap<>(request(UUID.randomUUID(),"Name"));secret.put("pin","123456");write("/api/v1/terminal/issuances",secret).andExpect(status().isBadRequest());
         var missing=new HashMap<>(request(UUID.randomUUID(),"Name"));missing.remove("priorityCode");write("/api/v1/terminal/issuances",missing).andExpect(status().isBadRequest());
     }
     @Test void terminalLookupRequiresSameTerminalAndActor() throws Exception {
         UUID id=UUID.randomUUID();reserve(id,"Name");
-        mvc.perform(get("/api/v1/terminal/issuances/by-client/"+id).with(user("issuer_a").roles("OPERATOR")).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/terminal/issuances/by-client/"+id).with(user("issuer_b").roles("OPERATOR")).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/terminal/issuances/by-client/"+id).with(user("issuer_a").roles("ADMIN")).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/terminal/issuances/by-client/"+id).with(user("issuer_b").roles("ADMIN")).header("X-Terminal-Id",TERMINAL).header("X-Terminal-Key",TOKEN)).andExpect(status().isForbidden());
     }
 }

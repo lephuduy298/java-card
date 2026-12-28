@@ -30,7 +30,7 @@ class WebWorkRequestIntegrationTest {
   UUID id=UUID.randomUUID();String pic=image(0x123456);var c=draft(id,pic);assertNull(c.terminalId());assertEquals("WEB",c.requestSource());assertEquals("ISSUING",c.status());
   assertEquals(c.id(),draft(id,pic).id());issuance.claim(UUID.fromString(c.id()),actor,terminal);assertEquals(c.id(),draft(id,pic).id());
   assertThrows(IssuanceFailure.class,()->draft(id,image(0xffffff)));assertThrows(IssuanceFailure.class,()->issuance.claim(UUID.fromString(c.id()),"other",terminal));assertThrows(IssuanceFailure.class,()->issuance.claim(UUID.fromString(c.id()),actor,"OTHER-COUNTER"));
-  assertTrue(issuance.queue(actor,terminal).stream().anyMatch(x->x.id().equals(c.id())));
+  assertTrue(issuance.queue(actor,terminal).isEmpty());
  }
  @Test void initialPhotoHasSeparateRecoverableReceiptAndPayloadIsPurged()throws Exception {
   var c=draft(UUID.randomUUID(),image(0x123456));issuance.claim(UUID.fromString(c.id()),actor,terminal);var ack=confirm(c);assertNotNull(ack.photoOperationId());assertEquals(ack.photoOperationId(),confirm(ack).photoOperationId());
@@ -39,19 +39,21 @@ class WebWorkRequestIntegrationTest {
   assertPhoto(c,bytes);
   operations.confirm(id,new MaintenanceService.Observation(id,c.cardHandle(),"PHOTO",2,bytes.length,null,null,null,o.photoDigest()),actor,terminal);
   assertPhoto(c,bytes);
-  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("other").roles("OPERATOR"))).andExpect(status().isForbidden());
-  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("audit").roles("AUDITOR"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("other").roles("USER"))).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user("audit").roles("USER"))).andExpect(status().isForbidden());
   assertThrows(IssuanceFailure.class,()->photos.operation(id));assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM issuance_request_photos WHERE issuance_id=?",Integer.class,c.id()));assertEquals(2,operations.snapshot(c.cardHandle()).revision());
   assertTrue(issuance.queue(actor,terminal).stream().noneMatch(x->x.id().equals(c.id())));
   assertEquals("Hồ Sơ Web",db.queryForObject("SELECT full_name FROM card_issuances WHERE id=?",String.class,c.id()));
  }
  void assertPhoto(IssuanceService.Card c,byte[] bytes)throws Exception {
-  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user(actor).roles("OPERATOR")))
+  mvc.perform(get("/api/v1/cards/"+c.id()+"/photo").with(user(actor).roles("ADMIN")))
    .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg")).andExpect(content().bytes(bytes))
    .andExpect(header().string("Cache-Control","no-store"));
  }
  @Test void replacePhotoIsWebPreparedAndConflictsWithPendingProfile()throws Exception {
-  var c=draft(UUID.randomUUID(),null);issuance.claim(UUID.fromString(c.id()),actor,terminal);confirm(c);UUID id=UUID.randomUUID();String pic=image(0xabc123);
+  var c=draft(UUID.randomUUID(),null);issuance.claim(UUID.fromString(c.id()),actor,terminal);confirm(c);
+  // This test exercises an existing card whose initial PIN has already been changed.
+  db.update("UPDATE card_issuances SET pin_change_required=FALSE WHERE id=?",c.id());UUID id=UUID.randomUUID();String pic=image(0xabc123);
   var r=new MaintenanceService.PhotoRequest(id,c.cardHandle(),1,pic);var o=operations.preparePhoto(r,actor,false);operations.claim(id,actor,terminal,false);assertEquals(id,operations.preparePhoto(r,actor,false).id());
   assertThrows(IssuanceFailure.class,()->operations.preparePhoto(new MaintenanceService.PhotoRequest(id,c.cardHandle(),1,image(0xff00ff)),actor,false));
   assertThrows(IssuanceFailure.class,()->operations.preparePhoto(new MaintenanceService.PhotoRequest(UUID.randomUUID(),c.cardHandle(),1,pic),actor,false));
@@ -66,13 +68,32 @@ class WebWorkRequestIntegrationTest {
   assertEquals("CONFIRMED",operations.preparePhoto(r,actor,false).status());assertThrows(IssuanceFailure.class,()->photos.operation(id));
  }
  @Test void webCannotReceivePinOrActAsTerminalAndAuditorCannotPrepare()throws Exception {
-  mvc.perform(post("/api/v1/issuance-requests").with(user(actor).roles("OPERATOR")).with(csrf()).contentType("application/json").content("{\"pin\":\"123456\"}")).andExpect(status().isBadRequest());
-  mvc.perform(post("/api/v1/card-photo-requests").with(user("audit").roles("AUDITOR")).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
-  mvc.perform(get("/api/v1/terminal/issuance-requests").with(user(actor).roles("OPERATOR"))).andExpect(status().isForbidden());
-  mvc.perform(post("/api/v1/issuance-requests").with(user("audit").roles("AUDITOR")).with(csrf()).contentType("application/json").content("{\"clientRequestId\":\""+UUID.randomUUID()+"\",\"fullName\":\"Name\",\"birthDate\":\"2000-01-01\",\"priorityCode\":0}")).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/issuance-requests").with(user(actor).roles("ADMIN")).with(csrf()).contentType("application/json").content("{\"pin\":\"123456\"}")).andExpect(status().isBadRequest());
+  mvc.perform(post("/api/v1/card-photo-requests").with(user("audit").roles("USER")).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+  mvc.perform(get("/api/v1/terminal/issuance-requests").with(user(actor).roles("ADMIN"))).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/issuance-requests").with(user("audit").roles("USER")).with(csrf()).contentType("application/json").content("{\"clientRequestId\":\""+UUID.randomUUID()+"\",\"fullName\":\"Name\",\"birthDate\":\"2000-01-01\",\"priorityCode\":0}")).andExpect(status().isForbidden());
  }
  @Test void invalidOrOversizedPhotoNeverCreatesRequest() {
   assertThrows(IssuanceFailure.class,()->draft(UUID.randomUUID(),Base64.getEncoder().encodeToString("not image".getBytes())));
   assertThrows(IssuanceFailure.class,()->photos.prepare("a".repeat(2_800_001)));
+ }
+ @Test void failedBeforeWriteIsClosedWithoutDeletingItsRecordOrPhotoAndCannotBeReused()throws Exception{
+  UUID request=UUID.randomUUID();var card=draft(request,image(0x123456));
+  assertEquals("FAILED",issuance.discardWeb(request,actor,true).status());assertEquals("FAILED",issuance.discardWeb(request,actor,true).status());
+  assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM issuance_request_photos WHERE issuance_id=?",Integer.class,card.id()));
+  assertThrows(IssuanceFailure.class,()->draft(request,image(0x123456)));assertThrows(IssuanceFailure.class,()->issuance.claim(UUID.fromString(card.id()),actor,terminal));
+  assertTrue(issuance.queue(actor,terminal).isEmpty());
+ }
+ @Test void unknownWriteEvidenceRemainsConfirmableWithoutAnIssuanceQueue()throws Exception{
+  UUID request=UUID.randomUUID();var card=draft(request,null);issuance.claim(UUID.fromString(card.id()),actor,terminal);
+  assertEquals("UNKNOWN",issuance.discardWeb(request,actor).status());assertTrue(issuance.queue(actor,terminal).isEmpty());
+  var confirmed=confirm(card);assertEquals("CONFIRMED",confirmed.status());assertEquals("CONFIRMED",issuance.discardWeb(request,actor).status());
+ }
+ @Test void onlyCreatorWithCsrfCanDiscardAndTheEndpointNeverCreatesAnotherRequest()throws Exception{
+  UUID request=UUID.randomUUID();draft(request,null);
+  mvc.perform(post("/api/v1/issuance-requests/"+request+"/discard").with(user(actor).roles("ADMIN"))).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/issuance-requests/"+request+"/discard").with(user("other").roles("USER")).with(csrf())).andExpect(status().isForbidden());
+  mvc.perform(post("/api/v1/issuance-requests/"+request+"/discard").with(user(actor).roles("ADMIN")).with(csrf())).andExpect(status().isOk()).andExpect(jsonPath("status").value("UNKNOWN"));
+  assertNull(issuance.discardWeb(UUID.randomUUID(),actor));
  }
 }

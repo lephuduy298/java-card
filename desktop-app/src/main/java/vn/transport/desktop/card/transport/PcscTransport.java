@@ -20,7 +20,7 @@ public final class PcscTransport implements CardTransport {
     }
     public ResponseAPDU transmit(CommandAPDU command) throws CardError {
         if (card == null) throw new CardError(CONNECTION, "Cần kết nối lại thẻ.");
-        try { return card.getBasicChannel().transmit(command); }
+        try { return card.getBasicChannel().transmit(PcscCommands.adapt(command,card.getProtocol())); }
         catch (CardException e) {
             try { disconnect(); } catch (CardError ignored) { }
             throw new CardError(CONNECTION, "Mất kết nối với thẻ. Hãy kết nối và xác thực lại.");

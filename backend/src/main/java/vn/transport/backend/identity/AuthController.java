@@ -36,16 +36,18 @@ public class AuthController {
             return ResponseEntity.badRequest().body(new ApiError("INVALID_REQUEST","Mật khẩu vượt giới hạn 72 byte UTF-8."));
         if (!throttle.allow(request.getRemoteAddr())) return ResponseEntity.status(429)
             .header("Retry-After","300").body(new ApiError("LOGIN_RATE_LIMIT","Quá nhiều lần đăng nhập. Vui lòng thử lại sau."));
-        Authentication auth=manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(body.username(),body.password()));
+        String login=body.username().trim();
+        if(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username=?",Integer.class,login)==0)login=PhoneNumbers.login(login);
+        Authentication auth=manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(login,body.password()));
         // Persist audit before granting a session; failed DB writes must not produce a hidden logged-in state.
         jdbc.update("INSERT INTO audit_logs(actor,action,outcome) VALUES(?,'LOGIN','SUCCESS')", auth.getName());
         sessions.onAuthentication(auth,request,response);
         var context=SecurityContextHolder.createEmptyContext(); context.setAuthentication(auth);
         SecurityContextHolder.setContext(context); contexts.saveContext(context,request,response);
         csrf.saveToken(null,request,response); // Login/logout rotate CSRF; frontend fetches a fresh token.
-        return ResponseEntity.ok(users.view(auth.getName()));
+        return ResponseEntity.ok(users.viewById(UserStore.accountId(auth,jdbc)));
     }
-    @GetMapping("/me") public UserStore.UserView me(Authentication authentication) { return users.view(authentication.getName()); }
-    public record LoginRequest(@NotBlank @Pattern(regexp="[a-zA-Z0-9._-]{3,64}") String username,
+    @GetMapping("/me") public UserStore.UserView me(Authentication authentication) { return users.viewById(UserStore.accountId(authentication,jdbc)); }
+    public record LoginRequest(@NotBlank @Size(min=3,max=64) String username,
             @NotBlank @Size(max=72) String password) { }
 }

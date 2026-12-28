@@ -2,7 +2,7 @@
 <JCKit_Option>
 <ClassPaths/>
 <localJcHomePath/>
-<_OutPutRootDir>D:\download\java_card\thuchanh1\bai5\bin</_OutPutRootDir>
+<_OutPutRootDir>D:\download\java_card\public_transport_card\card-applet\bin</_OutPutRootDir>
 <OutType>EXP JCA CAP</OutType>
 <JavaCardVersion>java_card_kit-2_2_1</JavaCardVersion>
 <_InheritClassPath>1</_InheritClassPath>

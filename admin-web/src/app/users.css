@@ -1,0 +1,2 @@
+td{vertical-align:top}td input:not([type=checkbox]){min-width:160px}.user-card-link{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;min-width:195px}.user-card-link .text-link{margin:0}.user-card-link button{font-size:.75rem}.user-card-link .button-quiet{padding:.2rem 0}
+:host{display:block;min-width:0}

@@ -1,0 +1,38 @@
+@if(canWrite()){
+ <section class="pass-service" [class.reset-service]="kind()!=='PASS'">
+  
+   <div class="pass-toolbar"><span>{{kind()==='PASS'?'Chọn gói vé':kind()==='UNLOCK_PIN'?'Mở khóa thẻ':'Đặt lại PIN'}}</span><details class="issuance-device"><summary>Đầu đọc</summary><div class="issuance-device-menu">
+    @if(local();as st){<label>Đầu đọc thao tác thẻ<select [(ngModel)]="reader" (ngModelChange)="kind()==='PASS'&&readPass()" [disabled]="busy()">@for(r of st.readers;track r){<option [value]="r">{{r}}</option>}</select></label>@if(st.readerError){<p class="muted">{{st.readerError}}</p>}}
+    <button type="button" class="button-secondary" (click)="discover()" [disabled]="busy()">Tìm lại đầu đọc</button>
+   </div></details></div>
+   @if(kind()==='PASS'){
+    <div class="pass-products" role="group" aria-label="Gói vé tháng">@for(product of products;track product;let i=$index){
+     <button type="button" class="pass-product" [class.is-selected]="scope===i+1" [attr.aria-pressed]="scope===i+1" [attr.aria-label]="product" (click)="selectScope(i+1)" [disabled]="busy()">
+      <span class="pass-code">{{codes[i]}}</span><strong>{{names[i]}}</strong>@if(quote(i+1);as q){@if(q.discounts[q.priorityCode]>0){<s>{{money(q.basePrice)}}</s>}<span class="pass-price">{{money(q.payable)}}</span>}@else{<span class="pass-price pass-placeholder">—</span>}<small>30 ngày</small>
+     </button>
+    }</div>
+    @if(booking();as period){<div class="pass-period" data-testid="pass-period">Hiệu lực: {{period.start|date:'dd/MM/yyyy'}} – {{period.end|date:'dd/MM/yyyy'}}</div>}
+    <fieldset class="pass-payment"><legend>Thanh toán</legend>
+     <label [class.is-selected]="payment==='WALLET'"><input type="radio" name="pass-payment" aria-label="Số dư ví" [checked]="payment==='WALLET'" (change)="selectPayment('WALLET')" [disabled]="busy()"><span><strong>Số dư ví</strong><small>Trừ tiền trên thẻ</small></span></label>
+     <label [class.is-selected]="payment==='CASH'"><input type="radio" name="pass-payment" aria-label="Tiền mặt" [checked]="payment==='CASH'" (change)="selectPayment('CASH')" [disabled]="busy()"><span><strong>Tiền mặt</strong><small>Nhân viên thu trực tiếp</small></span></label>
+    </fieldset>
+    @if(preview();as p){<div class="pass-wallet"><span>Số dư ví <strong>{{money(p.balance)}}</strong></span><button type="button" class="button-quiet" (click)="readPass()" [disabled]="busy()">Làm mới</button></div>}
+    @else if(busy()){<p class="pass-loading" [attr.role]="message()?null:'status'">Đang đọc thẻ…</p>}
+    @else{<button type="button" class="button-secondary" (click)="readPass()" [disabled]="!local()||local()?.busy||!reader">Làm mới thẻ</button>}
+   }@else if(kind()==='UNLOCK_PIN'){<div class="pass-reset-info"><strong>Giữ nguyên PIN hiện tại</strong><p>Xác minh chủ thẻ trước khi mở khóa. Khách tiếp tục sử dụng PIN cũ.</p></div>}@else{<div class="pass-reset-info"><strong>PIN mặc định: 111111</strong><p>Thẻ được mở khóa và khách cần đổi PIN ở lần sử dụng tiếp theo.</p></div>}
+
+   <div class="pass-feedback">@if(message()){<div class="pass-result"><p role="status" [class.error-message]="insufficient()">{{message()}}</p>@if(insufficient()){<button type="button" class="button-quiet" (click)="topUpRequested.emit()" [disabled]="busy()">Nạp tiền</button>}</div>}@if(error()){<p role="alert" class="error-message">{{error()}}</p>}</div>
+   <div class="pass-footer">@if(kind()==='PASS'&&quote();as q){<div><small>{{payment==='CASH'?'Thanh toán tiền mặt':'Thanh toán bằng ví'}}</small><strong>{{money(q.payable)}}</strong></div>}
+    <button type="button" class="button-primary" (click)="requestSubmit()" [disabled]="busy()||!local()||local()?.busy||!reader||(kind()==='PASS'&&(!preview()||!booking()))">{{busy()?'Đang xử lý…':kind()==='UNLOCK_PIN'?'Mở khóa thẻ':kind()==='RESET_PIN'?'Reset PIN':actionVerb()}}</button>
+   </div>
+
+ </section>
+ <dialog #confirmationDialog class="top-up-dialog" [attr.aria-labelledby]="kind()==='PASS'?'pass-confirm-title':'reset-pin-confirm-title'" (cancel)="$event.preventDefault();cancelConfirmation()">
+  @if(confirmation();as c){
+   <div class="top-up-dialog-content">@if(kind()==='PASS'){
+    <h2 id="pass-confirm-title">Xác nhận vé tháng</h2><p>{{products[c.scope-1]}}</p><strong class="top-up-confirm-amount">{{money(c.fee)}}</strong>@if(booking();as period){<p class="pass-confirm-period">{{period.start|date:'dd/MM/yyyy'}} – {{period.end|date:'dd/MM/yyyy'}}</p>}@if(c.cash){<p>Nhân viên xác nhận đã thu đủ tiền mặt.</p><p>Số dư ví được giữ nguyên.</p>}@else{<p>Thanh toán bằng số dư ví.</p>}
+   }@else if(kind()==='UNLOCK_PIN'){<h2 id="reset-pin-confirm-title">Xác nhận mở khóa thẻ</h2><p>Đã xác minh đúng chủ thẻ? Thẻ sẽ được mở khóa và giữ nguyên PIN hiện tại.</p>}@else{<h2 id="reset-pin-confirm-title">Xác nhận reset PIN</h2><p>Thẻ sẽ được mở khóa và PIN được đặt lại thành</p><strong class="top-up-confirm-amount">111111</strong><p>Khách phải đổi PIN ở lần sử dụng tiếp theo.</p>}</div>
+   <div class="top-up-dialog-actions"><button type="button" class="button-secondary" autofocus (click)="cancelConfirmation()">Hủy</button><button type="button" class="button-primary" (click)="confirmAction()" [disabled]="busy()">{{kind()==='PASS'?(c.cash?'Đã thu tiền mặt':'Xác nhận thanh toán'):kind()==='UNLOCK_PIN'?'Đồng ý mở khóa thẻ':'Đồng ý reset PIN'}}</button></div>
+  }
+ </dialog>
+}

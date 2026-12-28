@@ -1,0 +1,30 @@
+<section class="panel maintenance-panel issuance-form-panel maintenance-card" aria-label="Cập nhật thẻ trực tiếp">
+ <div class="maintenance-feedback">@if(error()){<p class="error-message" role="alert">{{error()}}</p>}@if(message()){<p class="notice" role="status">{{message()}}</p>}@if(masked()){<p class="muted">Thông tin được ẩn theo quyền tài khoản.</p>}</div>
+ @if(snapshot()){
+  @if(canWrite()){
+   <form (ngSubmit)="update('PROFILE')">
+    <div class="issuance-form-grid">
+     <div class="issuance-information">
+      <div class="issuance-section-heading"><span class="issuance-section-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><h2>Thông tin chủ thẻ</h2>
+       <details class="issuance-device"><summary><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8 11h8M10 17h4"/></svg>Đầu đọc</summary><div class="issuance-device-menu">
+        @if(local();as st){<label>Đầu đọc cập nhật<select name="reader" [(ngModel)]="reader" [disabled]="busy()">@for(r of st.readers;track r){<option [value]="r">{{r}}</option>}</select></label>@if(st.readerError){<p class="muted">{{st.readerError}}</p>}@else if(!st.readers.length){<p class="muted">Chưa tìm thấy đầu đọc.</p>}@if(st.busy){<p class="muted">Đầu đọc đang bận.</p>}}
+        <button class="button-secondary" type="button" (click)="discover()" [disabled]="busy()">Tìm lại đầu đọc</button>
+       </div></details>
+      </div>
+      <div class="issuance-fields"><label class="issuance-field-wide">Họ tên<input name="name" [(ngModel)]="name" required maxlength="120" autocomplete="name" [disabled]="busy()"></label><label>Ngày sinh<input name="birth" type="date" [(ngModel)]="birth" min="1900-01-01" [max]="today()" required [disabled]="busy()"></label><label>Đối tượng<select name="priority" [(ngModel)]="priority" [disabled]="busy()"><option [ngValue]="0">Bình thường</option><option [ngValue]="1">Học sinh</option><option [ngValue]="2">Sinh viên</option><option [ngValue]="3">Người cao tuổi</option></select></label></div>
+     </div>
+     <div class="issuance-photo-section"><div class="issuance-photo-heading"><h2>Ảnh chân dung</h2>@if(photoPreview()){<span>Ảnh mới</span>}</div>
+      <div class="issuance-photo-upload" [class.has-photo]="!!photoPreview()||(!!photoUrl()&&!photoMissing())" [class.is-disabled]="busy()">
+       <input class="issuance-photo-input" id="maintenance-photo" type="file" accept="image/jpeg,image/png" aria-label="Ảnh mới JPEG/PNG" (change)="choosePhoto($event)" [disabled]="busy()">
+       <label for="maintenance-photo" class="issuance-photo-picker">@if(photoPreview()){<img [src]="photoPreview()" alt="Ảnh đề nghị ghi vào thẻ">}@else if(photoUrl()&&!photoMissing()){<img [src]="photoUrl()" alt="Ảnh chân dung hiện tại" (error)="photoMissing.set(true)">}<svg class="issuance-upload-icon" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m3 16 5-4 4 4 4-6 5 7"/></svg><span class="issuance-upload-title">{{photoPreview()?'Đổi ảnh':'Chọn ảnh mới'}}</span><small>JPEG, PNG · Tối đa 2 MB</small></label>
+      </div>
+      @if(photoPreview()){<button type="button" class="button-quiet issuance-remove-photo" (click)="clearPhoto()" [disabled]="busy()">Bỏ ảnh</button>}
+     </div>
+    </div>
+    <div class="issuance-form-footer"><div class="issuance-footer-actions">
+     @if(photoPreview()){<button class="button-secondary" type="button" (click)="update('PHOTO')" [disabled]="busy()||!photo||!ready()">Cập nhật ảnh</button>}<button class="button-primary issuance-submit" type="submit" [disabled]="busy()||!ready()">{{busy()?'Đang xử lý…':'Cập nhật thông tin'}}<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    </div></div>
+   </form>
+  }
+ }@else if(busy()){<p class="empty-state" role="status">Đang tải thông tin thẻ…</p>}
+</section>

@@ -1,0 +1,78 @@
+openapi: 3.0.3
+info:
+  title: Counter-authorized web card administration
+  version: 1.1.0
+  description: >-
+    Flyway V18/V31 and the applet supporting unlock kind7 on command8A. Requires enabled ADMIN, card scope,
+    enabled QUAY_DICH_VU credentials and CSRF for session writes, or an exact live web
+    bridge grant. Device-only sessions cannot administer cards. No customer PIN accepted.
+    Legacy PIN operation UUIDs cannot switch authorization mode.
+servers: [{url: 'http://127.0.0.1:8080'}]
+security: [{session: []}]
+paths:
+  /api/v1/card-operations/counter:
+    post:
+      summary: Prepare an immutable PROFILE operation with authorizationMode COUNTER
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, cardHandle, kind, expectedRevision, fullName, birthDate, priorityCode]
+              properties:
+                id: {type: string, format: uuid}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                kind: {type: string, enum: [PROFILE]}
+                expectedRevision: {type: integer, minimum: 1, maximum: 32766}
+                fullName: {type: string}
+                birthDate: {type: string, format: date}
+                priorityCode: {type: integer, minimum: 0, maximum: 3}
+                phoneNumber: {type: string, nullable: true, description: 'Preserved by normal edits. A different number requires a prepared ADMIN phone-change request.'}
+      responses:
+        '200': {description: Card operation with authorizationMode COUNTER; snapshot unchanged}
+        '403': {description: Staff or card scope denied}
+        '409': {description: Unenrolled card, busy card, stale revision or incompatible operation}
+  /api/v1/card-photo-requests/counter:
+    post:
+      summary: Prepare a counter-authorized PHOTO operation
+      description: Same PhotoRequest shape as legacy photo preparation; normalized image and digest bind the operation. No PIN.
+      responses:
+        '200': {description: Prepared PHOTO operation; temporary bytes deleted after authenticated confirmation}
+        '400': {description: Invalid image or unknown fields}
+  /api/v1/terminal/card-operations/counter:
+    post:
+      security: [{session: [], terminalId: [], terminalKey: []}, {grant: [], terminalId: [], terminalKey: []}]
+      summary: Reserve UNLOCK_PIN or RESET_PIN for the exact ADMIN grant UUID/card and revision
+      description: Request fields id, cardHandle, kind (UNLOCK_PIN or RESET_PIN) and expectedRevision. UNLOCK_PIN restores attempts while preserving the current PIN and mandatory-change policy. RESET_PIN unlocks and sets PIN to111111 with mandatory change. Both require ADMIN and a matching card result; device-only credentials cannot unlock. No PIN values accepted.
+      responses:
+        '200': {description: Immutable unlock/reset operation, authorizationMode COUNTER}
+        '403': {description: Wrong grant, staff, scope or terminal}
+  /api/v1/terminal/card-operations/{id}/counter-authorize:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      security: [{session: [], terminalId: [], terminalKey: []}, {grant: [], terminalId: [], terminalKey: []}]
+      summary: Authorize exact prepared content using fresh card context
+      description: JSON contextHex is46 hexadecimal characters. Response payloadHex is244 hexadecimal characters, binding card, operation kind/UUID, revision, length/content authenticator, nonce and terminal. Requires owned pending operation of mode COUNTER.
+      responses:
+        '200': {description: Authorization122 with AES-CMAC16}
+        '409': {description: Context, snapshot, authorization mode or intent state differs}
+  /api/v1/terminal/card-operations/{id}/counter-confirm:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      security: [{session: [], terminalId: [], terminalKey: []}, {grant: [], terminalId: [], terminalKey: []}]
+      summary: Verify card proof and commit confirmed profile or reset policy exactly once
+      description: JSON proofHex is254 hexadecimal characters. Checks exact authorized body, card MAC, UUID, revision, photo length and required-change flag for reset. Legacy unsigned confirmation cannot settle these operations. RESET_PIN sets pin_change_required only after valid proof. UNLOCK_PIN preserves its value. Both clear the sticky card lock only on the first successful confirmation. Replaying a confirmation cannot clear a later lock.
+      responses:
+        '200': {description: CONFIRMED operation; repeating identical proof is idempotent}
+        '403': {description: Wrong staff, grant or terminal}
+        '409': {description: Invalid proof or state mismatch; snapshot unchanged}
+components:
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}
+    grant: {type: apiKey, in: header, name: X-Bridge-Grant}
+    terminalId: {type: apiKey, in: header, name: X-Terminal-Id}
+    terminalKey: {type: apiKey, in: header, name: X-Terminal-Key}

@@ -1,0 +1,34 @@
+<main class="account-access">
+ <a class="access-brand" routerLink="/login" aria-label="Transit · Về đăng nhập"><span class="access-brand-symbol" aria-hidden="true">T</span><span>TRANSIT<small>Thẻ giao thông</small></span></a>
+ <section class="access-card" aria-labelledby="account-code-title">
+  <a routerLink="/login" class="access-back" aria-label="Quay lại đăng nhập"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg>Đăng nhập</a>
+  <header class="access-heading">
+   <div class="access-icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></div>
+   <h1 id="account-code-title">{{purpose==='ACTIVATE'?'Kích hoạt tài khoản':'Đặt lại mật khẩu'}}</h1>
+   <p>{{purpose==='ACTIVATE'?'Nhập mã được cấp và tạo mật khẩu để bắt đầu sử dụng tài khoản.':'Nhập mã khôi phục được cấp để đặt mật khẩu mới cho tài khoản.'}}</p>
+  </header>
+  @if(success()){
+   <div class="access-success"><span aria-hidden="true">✓</span><p role="status">Đã đặt mật khẩu thành công.<small>Bạn có thể đăng nhập bằng số điện thoại và mật khẩu vừa tạo.</small></p><a class="button-primary access-submit" routerLink="/login">Đăng nhập</a></div>
+  }@else{
+   <form class="access-form" (ngSubmit)="submit()">
+    <div class="access-field"><label for="account-phone">Số điện thoại</label><input id="account-phone" name="phone" [(ngModel)]="phone" type="tel" inputmode="tel" autocomplete="username" placeholder="Nhập số điện thoại của bạn" required maxlength="20" [disabled]="busy()"></div>
+    <div class="access-field"><label for="account-code">Mã {{purpose==='ACTIVATE'?'kích hoạt':'khôi phục'}}</label><input id="account-code" class="access-code-input" name="code" [(ngModel)]="code" [attr.inputmode]="purpose==='ACTIVATE'?'numeric':'text'" autocomplete="one-time-code" spellcheck="false" [placeholder]="purpose==='ACTIVATE'?'Nhập mã gồm 6 chữ số':'Nhập mã khôi phục'" required maxlength="24" [disabled]="busy()"></div>
+    <div class="access-field">
+     <label for="account-password">Mật khẩu mới</label>
+     <div class="access-password"><input id="account-password" name="password" [(ngModel)]="password" [type]="showPassword()?'text':'password'" autocomplete="new-password" placeholder="Tạo mật khẩu từ 8 ký tự" required minlength="8" maxlength="72" aria-describedby="password-hint password-feedback" [attr.aria-invalid]="passwordError()?'true':null" [disabled]="busy()"><button type="button" class="password-toggle" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword()?'Ẩn mật khẩu mới':'Hiện mật khẩu mới'" [attr.aria-pressed]="showPassword()" [disabled]="busy()">{{showPassword()?'Ẩn':'Hiện'}}</button></div>
+     <p id="password-hint" class="field-hint">Chỉ cần ít nhất 8 ký tự.</p>
+     <p id="password-feedback" class="field-feedback" aria-live="polite" [hidden]="!passwordError()">{{passwordError()}}</p>
+    </div>
+    <div class="access-field">
+     <label for="account-confirmation">Nhập lại mật khẩu</label>
+     <div class="access-password"><input id="account-confirmation" name="confirmation" [(ngModel)]="confirmation" [type]="showConfirmation()?'text':'password'" autocomplete="new-password" placeholder="Nhập lại mật khẩu vừa tạo" required maxlength="72" aria-describedby="confirmation-feedback" [attr.aria-invalid]="confirmation&&password!==confirmation?'true':null" [disabled]="busy()"><button type="button" class="password-toggle" (click)="showConfirmation.set(!showConfirmation())" [attr.aria-label]="showConfirmation()?'Ẩn mật khẩu xác nhận':'Hiện mật khẩu xác nhận'" [attr.aria-pressed]="showConfirmation()" [disabled]="busy()">{{showConfirmation()?'Ẩn':'Hiện'}}</button></div>
+     <p id="confirmation-feedback" class="field-feedback" aria-live="polite" [hidden]="!confirmation||password===confirmation">{{confirmation&&password!==confirmation?'Hai mật khẩu chưa trùng khớp.':''}}</p>
+    </div>
+    @if(error()){<p class="error-message access-error" role="alert">{{error()}}</p>}
+    <button type="submit" class="button-primary access-submit" [disabled]="busy()||!valid()">{{busy()?'Đang xử lý…':'Xác nhận đặt mật khẩu'}}<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+   </form>
+   <p class="access-note">Đây là mật khẩu đăng nhập, khác với PIN của thẻ.</p>
+  }
+ </section>
+ <p class="access-help">Cần hỗ trợ? Liên hệ quầy dịch vụ.</p>
+</main>

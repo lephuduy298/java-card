@@ -24,7 +24,7 @@ MVP yêu cầu backend online cấp/ghi intent trước mỗi thao tác ghi th�
 | Vé tháng | Có ngày bắt đầu, ngày kết thúc và danh sách tuyến hợp lệ |
 | Chế độ vé | Có thể có cả ví và vé tháng; ưu tiên vé tháng hợp lệ, nếu không hợp lệ thì yêu cầu người dùng xác nhận chuyển sang trả bằng ví |
 | Nạp tiền | Chỉ quầy dịch vụ; số tiền dương và không vượt trần số dư |
-| Gia hạn | Chỉ quầy; thu phí được giả lập ở quầy và ghi rõ trong demo, không tự ý trừ ví |
+| Gia hạn | Chỉ quầy; bỏ chọn “Đã thu tiền vé tại quầy” để thanh toán bằng ví, tích chọn nếu đã thu riêng thì giữ số dư. Thiếu tiền không thay đổi ví/vé |
 | Ngày giờ | Thiết bị cung cấp; bản cuối thời gian được ký cùng yêu cầu; thiết bị được tin cậy về nguồn thời gian |
 | Mỗi nghiệp vụ | Nạp tiền, gia hạn và qua trạm đều cần một lần xác thực PIN mới |
 | Ảnh | JPEG hoặc PNG; ứng dụng giảm kích thước trước khi gửi; đề xuất tối đa 8 KiB nếu phép thử bộ nhớ cho phép |

@@ -13,7 +13,7 @@ const transactions=['SUCCESS','PENDING','UNKNOWN','REJECTED'].map((status,i)=>({
 
 async function open(page:Page,body:unknown,role='ADMIN',status=200){
  await page.route('**/api/v1/**',route=>{
-  const path=new URL(route.request().url()).pathname;
+  const path=new URL(route.request().url()).pathname.replace('/api/v1/customer/workspace/','/api/v1/');
   if(path.endsWith('/photo'))return route.fulfill({status:204});
   if(path.endsWith('/wallet'))return route.fulfill({status,json:body});
   if(path.endsWith('/me'))return route.fulfill({json:{id:1,username:'admin',displayName:'Admin',enabled:true,roles:[role]}});
@@ -21,6 +21,7 @@ async function open(page:Page,body:unknown,role='ADMIN',status=200){
   return route.fulfill({json:{snapshot:null,operations:[]}});
  });
  await page.goto('/cards/'+id);
+ await page.getByRole('tab',{name:'Lịch sử nạp tiền',exact:true}).click();
  return page.getByRole('region',{name:'Ví và lịch sử nạp tiền'});
 }
 
@@ -33,14 +34,15 @@ test('snapshot remains the confirmed amount after repeated reads and retains eve
  for(const label of ['Thành công','Đang chờ','Chưa rõ kết quả','Bị từ chối'])await expect(wallet.getByRole('cell',{name:label,exact:true})).toBeVisible();
  const unknown=wallet.getByRole('row').filter({has:page.getByRole('cell',{name:'Chưa rõ kết quả',exact:true})});
  await expect(unknown).not.toContainText('Thành công');
- await expect(unknown.getByRole('cell',{name:'Chưa xác nhận',exact:true})).toHaveCount(3);
+ await unknown.getByText('Xem thêm',{exact:true}).click();
+ await expect(unknown.getByText('Chưa xác nhận',{exact:true})).toHaveCount(3);
  await expect(wallet.getByRole('cell',{name:'250.000 ₫',exact:true})).toHaveCount(4);
  for(let i=0;i<2;i++){
   await wallet.getByRole('button',{name:'Làm mới ví',exact:true}).click();
   await expect(wallet.getByRole('definition').filter({hasText:'1.250.000 ₫'})).toBeVisible();
  }
  await expect(wallet.getByRole('row')).toHaveCount(5);
- await expect(page.getByRole('button',{name:/^(Nạp tiền|SET_BALANCE)$/})).toHaveCount(0);
+ await expect(wallet.getByRole('button',{name:/^(Nạp tiền|SET_BALANCE)$/})).toHaveCount(0);
 });
 
 test('empty wallet does not invent a zero balance',async({page})=>{
@@ -50,12 +52,12 @@ test('empty wallet does not invent a zero balance',async({page})=>{
  await expect(wallet.getByText('0 ₫',{exact:true})).toHaveCount(0);
 });
 
-test('auditor masked response hides snapshot and all transaction details',async({page})=>{
- const wallet=await open(page,{masked:true,snapshot,transactions},'AUDITOR');
- await expect(wallet).toContainText('Ví và lịch sử giao dịch được ẩn theo quyền tài khoản.');
+test('USER uses the shared history screen and respects masked wallet data',async({page})=>{
+ const wallet=await open(page,{masked:true,snapshot,transactions},'USER');
+ await expect(page).toHaveURL(new RegExp('/cards/'+id));
  await expect(wallet.getByRole('table')).toHaveCount(0);
- await expect(wallet).not.toContainText('1.250.000');
- await expect(wallet).not.toContainText('250.000');
+ await expect(page.locator('main')).not.toContainText('1.250.000');
+ await expect(page.locator('main')).not.toContainText('250.000');
 });
 
 test('failed refresh removes stale snapshot and allows retry',async({page})=>{

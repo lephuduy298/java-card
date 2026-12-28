@@ -1,4 +1,5 @@
-# Direct web PIN goes only to loopback: see local-bridge.openapi.yaml. Backend still rejects PIN.
+# New website profile/photo updates use counter-card-administration.openapi.yaml without customer PIN.
+# Legacy PIN operations remain available for old clients. Backend never accepts PIN fields.
 openapi: 3.0.3
 info:
   title: Web prepared work requests and counter execution
@@ -15,7 +16,7 @@ security:
 paths:
   /api/v1/issuance-requests:
     post:
-      summary: Prepare immutable issuance request on web (ADMIN/OPERATOR + CSRF)
+      summary: Prepare immutable issuance request on web (ADMIN + CSRF)
       description: Idempotent by clientRequestId, including profile and prepared photo digest; new request has no terminal until claimed.
       requestBody:
         required: true
@@ -24,12 +25,14 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [clientRequestId, fullName, birthDate, priorityCode]
+              required: [clientRequestId, fullName, birthDate, priorityCode, phoneNumber]
               properties:
                 clientRequestId: {type: string, format: uuid}
                 fullName: {type: string, description: NFC, max 120 UTF-8 bytes}
                 birthDate: {type: string, format: date}
                 priorityCode: {type: integer, minimum: 0, maximum: 3}
+                phoneNumber: {type: string, description: 'Required Vietnamese mobile number; +84 input canonicalized. Existing account/claim returns PHONE_IN_USE regardless of createAccount. Use lost-card reissue for replacement.'}
+                createAccount: {type: boolean, default: false, description: 'Persist enrollment request; create/link USER only after confirmed issuance. Account failures do not undo card issuance.'}
                 photoBase64: {type: string, description: 'Optional raw base64 JPEG/PNG, no data-URL prefix; source <=2MB/4M pixels, prepared JPEG <=2048 bytes'}
       responses:
         '200': {description: 'Issuance Card including id, clientRequestId, requestSource=WEB, photoDigest, nullable terminalId/photoOperationId; ISSUING is not evidence of writing a card'}
@@ -38,7 +41,7 @@ paths:
         '409': {description: Reused ID with different immutable content}
   /api/v1/card-photo-requests:
     post:
-      summary: Prepare replacement photo for confirmed card (ADMIN/scoped OPERATOR + CSRF)
+      summary: Prepare replacement photo for confirmed card (ADMIN + CSRF)
       requestBody:
         required: true
         content:
@@ -63,10 +66,11 @@ paths:
         - session: []
           terminalId: []
           terminalKey: []
-      summary: Up to 100 creator-owned web issuances, unassigned or assigned to this terminal
-      description: Includes confirmed profiles with initial-photo operation still pending.
+      summary: Retired issuance queue
+      description: Always returns an empty array. Website issuance runs directly; no deferred issuance workflow.
+      deprecated: true
       responses:
-        '200': {description: Array of issuance cards}
+        '200': {description: Empty array}
         '403': {description: Invalid staff or terminal credential}
   /api/v1/terminal/issuances/{id}/request:
     parameters: [{$ref: '#/components/parameters/Id'}]

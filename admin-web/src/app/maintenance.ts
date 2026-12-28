@@ -1,48 +1,49 @@
-import {Component,inject,input,signal,OnInit} from '@angular/core';
+import {Component,effect,inject,input,output,signal,OnInit} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
-import {DatePipe} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {firstValueFrom} from 'rxjs';
-import {AuthService,errorMessage} from './auth';
+import {AuthService} from './auth';
 import {readRequestPhoto,requestError} from './request-photo';
+import {LocalCardBridgeClient,LocalReaderStatus} from './local-card-bridge';
+import {CardAttempts} from './card-attempts';
+
 interface Snapshot {revision:number;fullName:string;birthDate:string;priorityCode:number;photoLength:number;observedAt:string;}
-interface Operation {id:string;kind:string;expectedRevision:number;fullName:string|null;birthDate:string|null;priorityCode:number|null;status:string;createdAt:string;createdBy:string;}
-@Component({selector:'app-card-maintenance',imports:[DatePipe,FormsModule],template:`
-<section class="panel maintenance-panel"><div class="panel-heading"><h2>Hồ sơ hiện tại đã xác nhận</h2><button class="button-secondary" (click)="load()" [disabled]="busy()">Làm mới hồ sơ</button></div>
-@if(error()){<p class="error-message" role="alert">{{error()}}</p>}
-@if(masked()){<p class="muted">Hồ sơ và phiếu cập nhật được ẩn theo quyền tài khoản.</p>}
-@if(snapshot();as s){
-<dl class="card-detail"><div><dt>Họ tên</dt><dd>{{s.fullName}}</dd></div><div><dt>Ngày sinh</dt><dd>{{s.birthDate|date:'dd/MM/yyyy'}}</dd></div><div><dt>Phiên bản trạng thái</dt><dd>{{s.revision}}</dd></div><div><dt>Ảnh trên thẻ</dt><dd>{{s.photoLength}} byte</dd></div><div><dt>Quan sát gần nhất</dt><dd>{{s.observedAt|date:'dd/MM/yyyy HH:mm:ss':'+0700'}}</dd></div></dl>
-@if(canWrite()){
-<h3>Đề nghị cập nhật hồ sơ tại quầy</h3><p class="muted">Tạo phiếu rồi mang đúng thẻ đến JavaFX. Hồ sơ hiện tại chỉ đổi sau khi quầy ghi và đọc lại thành công.</p>
-<form class="maintenance-form" (ngSubmit)="create()"><label>Họ tên<input name="name" [(ngModel)]="name" required maxlength="120" [disabled]="busy()||!!profileRetry()||!!photoRetry()"></label><label>Ngày sinh<input name="birth" type="date" [(ngModel)]="birth" required [disabled]="busy()||!!profileRetry()||!!photoRetry()"></label><label>Đối tượng<select name="priority" [(ngModel)]="priority" [disabled]="busy()||!!profileRetry()||!!photoRetry()"><option [ngValue]="0">Bình thường</option><option [ngValue]="1">Học sinh</option><option [ngValue]="2">Sinh viên</option><option [ngValue]="3">Người cao tuổi</option></select></label><button class="button-primary" [disabled]="busy()||hasPending()||!!photoRetry()" type="submit">{{profileRetry()?'Gửi lại cùng phiếu hồ sơ':'Tạo phiếu cập nhật'}}</button></form>
-@if(profileRetry()){<p class="notice">Chưa nhận kết quả phiếu {{profileRetry()}}; gửi lại cùng nội dung hoặc làm mới để đối chiếu.</p>}@if(hasPending()){<p class="muted">Thẻ đang có phiếu chờ. Hoàn tất tại quầy trước khi tạo phiếu khác.</p>}}
-@if(canWrite()){
-<h3>Đề nghị thay ảnh tại quầy</h3><form class="web-request-form" (ngSubmit)="createPhoto()"><label>Ảnh mới JPEG/PNG<input type="file" accept="image/jpeg,image/png" (change)="choosePhoto($event)" [disabled]="busy()||hasPending()||!!photoRetry()||!!profileRetry()"></label>
-@if(photoPreview()){<img class="request-photo-preview" [src]="photoPreview()" alt="Ảnh đề nghị ghi vào thẻ">}
-<p class="muted">Ảnh được lưu tạm để chuyển tới quầy và xóa khỏi bảng tác nghiệp khi xác nhận ghi ảnh. PIN nhập trực tiếp tại JavaFX.</p>
-@if(photoRetry()){<p class="notice">Chưa nhận kết quả phiếu {{photoRetry()}}. Bấm lại để gửi cùng nội dung hoặc làm mới danh sách để đối chiếu.</p>}
-<button class="button-primary" type="submit" [disabled]="busy()||hasPending()||!photo||!!profileRetry()">{{photoRetry()?'Gửi lại cùng phiếu ảnh':'Tạo phiếu thay ảnh'}}</button></form>}
-<h3>Phiếu cập nhật gần đây</h3><div class="table-scroll"><table><thead><tr><th>Nghiệp vụ</th><th>Nội dung đề nghị</th><th>Trạng thái</th><th>Mã phiếu dùng tại JavaFX</th></tr></thead><tbody>@for(o of operations();track o.id){<tr><td>{{kindLabel(o.kind)}}</td><td>{{o.kind==='PROFILE'?o.fullName:'Không hiển thị dữ liệu nhạy cảm'}}</td><td>{{o.status==='CONFIRMED'?'Đã xác nhận':'Chờ quầy / cần đối chiếu'}}</td><td class="technical-value">{{o.id}}</td></tr>}@empty{<tr><td colspan="4">Chưa có phiếu cập nhật.</td></tr>}</tbody></table></div>
-<p class="muted">Chứng cứ: quầy báo cáo, chưa có chữ ký thẻ. Thông tin phát hành phía trên được giữ làm lịch sử.</p>}
-</section>`})
+interface Operation {id:string;kind:string;expectedRevision:number;fullName:string|null;birthDate:string|null;priorityCode:number|null;status:string;createdBy:string;terminalId?:string|null;}
+@Component({selector:'app-card-maintenance',imports:[FormsModule],templateUrl:'./maintenance.html',styleUrls:['./issuance-request.css','./maintenance.css']})
 export class CardMaintenanceComponent implements OnInit {
- readonly handle=input.required<string>();private readonly http=inject(HttpClient);private readonly auth=inject(AuthService);
- readonly snapshot=signal<Snapshot|null>(null);readonly operations=signal<Operation[]>([]);readonly busy=signal(false);readonly error=signal('');readonly masked=signal(false);
- name='';birth='';priority=0;readonly profileRetry=signal('');private profileRequest:{id:string;cardHandle:string;kind:string;expectedRevision:number;fullName:string;birthDate:string;priorityCode:number}|null=null;photo:string|null=null;readonly photoPreview=signal('');readonly photoRetry=signal('');private photoRequest:{id:string;cardHandle:string;expectedRevision:number;photoBase64:string}|null=null;
- canWrite():boolean{return this.auth.hasRole('ADMIN')||this.auth.hasRole('OPERATOR');}
- hasPending():boolean{return this.operations().some(o=>o.status!=='CONFIRMED');}
- kindLabel(k:string):string{return ({PROFILE:'Hồ sơ',PHOTO:'Ảnh',PIN:'Đổi PIN'} as Record<string,string>)[k]??k;}
- ngOnInit():void{void this.load();}
- async load():Promise<void>{if(this.busy())return;this.busy.set(true);this.error.set('');try{await this.fetch();}catch(e){this.error.set(errorMessage(e));}finally{this.busy.set(false);}}
- private async fetch():Promise<void>{const r=await firstValueFrom(this.http.get<{snapshot?:Snapshot;operations?:Operation[];masked?:boolean}>('/api/v1/cards/by-handle/'+this.handle()+'/maintenance'));this.masked.set(!!r.masked);this.snapshot.set(r.snapshot??null);this.operations.set(r.operations??[]);if(r.snapshot){this.name=r.snapshot.fullName;this.birth=r.snapshot.birthDate;this.priority=r.snapshot.priorityCode;}}
- async create():Promise<void>{const s=this.snapshot();if(!s||this.busy())return;this.busy.set(true);this.error.set('');this.profileRequest??={id:crypto.randomUUID(),cardHandle:this.handle(),kind:'PROFILE',expectedRevision:s.revision,fullName:this.name,birthDate:this.birth,priorityCode:this.priority};
- try{await this.auth.refreshCsrf();await firstValueFrom(this.http.post('/api/v1/card-operations',this.profileRequest));this.profileRequest=null;this.profileRetry.set('');await this.fetch();}
- catch(e){this.error.set(requestError(e));if((e as {status?:number}).status===400){this.profileRequest=null;this.profileRetry.set('');}else this.profileRetry.set(this.profileRequest?.id??'');}finally{this.busy.set(false);}}
-
- async choosePhoto(event:Event):Promise<void>{const file=(event.target as HTMLInputElement).files?.[0];this.photo=null;this.photoPreview.set('');if(!file)return;this.busy.set(true);this.error.set('');try{this.photo=await readRequestPhoto(file);this.photoPreview.set('data:'+file.type+';base64,'+this.photo);}catch(e){this.error.set(requestError(e));(event.target as HTMLInputElement).value='';}finally{(event.target as HTMLInputElement).value='';this.busy.set(false);}}
- async createPhoto():Promise<void>{const s=this.snapshot();if(!s||!this.photo||this.busy())return;this.busy.set(true);this.error.set('');this.photoRequest??={id:crypto.randomUUID(),cardHandle:this.handle(),expectedRevision:s.revision,photoBase64:this.photo};
- try{await this.auth.refreshCsrf();await firstValueFrom(this.http.post('/api/v1/card-photo-requests',this.photoRequest));this.photoRequest=null;this.photo=null;this.photoPreview.set('');this.photoRetry.set('');await this.fetch();}
- catch(e){this.error.set(requestError(e));if((e as {status?:number}).status===400){this.photoRequest=null;this.photoRetry.set('');}else this.photoRetry.set(this.photoRequest?.id??'');}finally{this.busy.set(false);}}
-
+ readonly handle=input.required<string>();readonly confirmed=output<void>();readonly photoUrl=input<string|null>(null);readonly photoMissing=signal(false);
+ private readonly http=inject(HttpClient);private readonly auth=inject(AuthService);private readonly bridge=inject(LocalCardBridgeClient);private readonly attempts=inject(CardAttempts);
+ readonly snapshot=signal<Snapshot|null>(null);readonly operations=signal<Operation[]>([]);readonly local=signal<LocalReaderStatus|null>(null);readonly busy=signal(false);readonly error=signal('');readonly message=signal('');readonly masked=signal(false);
+ name='';birth='';priority=0;reader='';photo:string|null=null;readonly photoPreview=signal('');
+ constructor(){effect(()=>{this.photoUrl();this.photoMissing.set(false);});}
+ clearPhoto():void{if(this.busy())return;this.photo=null;this.photoPreview.set('');}
+ canWrite():boolean{return this.auth.hasRole('ADMIN');}
+ today():string{return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());}
+ ready():boolean{return !!this.local()&&!this.local()?.busy&&!!this.reader;}
+ ngOnInit():void{void this.initialize();}
+ private async initialize():Promise<void>{await this.load();if(this.canWrite())await this.discover();}
+ async load():Promise<void>{if(this.busy())return;this.busy.set(true);this.error.set('');try{await this.fetch();}catch(e){this.error.set(requestError(e));}finally{this.busy.set(false);}}
+ private async fetch():Promise<void>{const r=await firstValueFrom(this.http.get<{snapshot?:Snapshot;operations?:Operation[];masked?:boolean}>('/api/v1/cards/by-handle/'+encodeURIComponent(this.handle())+'/maintenance'));this.masked.set(!!r.masked);this.snapshot.set(r.masked?null:r.snapshot??null);this.operations.set(r.masked?[]:r.operations??[]);if(r.snapshot&&!r.masked){this.name=r.snapshot.fullName;this.birth=r.snapshot.birthDate;this.priority=r.snapshot.priorityCode;}}
+ async discover():Promise<void>{if(this.busy()||!this.canWrite())return;this.busy.set(true);this.error.set('');this.local.set(null);try{const st=await this.bridge.status();this.local.set(st);this.reader=st.readers[0]??'';await this.attempts.settle(this.handle(),st.terminalId,this.reader);await this.fetch();}catch(e){this.error.set(requestError(e));}finally{this.busy.set(false);}}
+ async choosePhoto(event:Event):Promise<void>{const field=event.target as HTMLInputElement,file=field.files?.[0];this.photo=null;this.photoPreview.set('');if(!file||this.busy())return;this.busy.set(true);this.error.set('');try{this.photo=await readRequestPhoto(file);this.photoPreview.set('data:'+file.type+';base64,'+this.photo);}catch(e){this.error.set(requestError(e));}finally{field.value='';this.busy.set(false);}}
+ async update(kind:'PROFILE'|'PHOTO'):Promise<void>{
+  const snapshot=this.snapshot(),st=this.local();if(this.busy()||!this.canWrite()||!snapshot)return;this.error.set('');this.message.set('');
+  if(!st||st.busy||!this.reader){this.error.set('Chọn đầu đọc đang có đúng thẻ cần cập nhật.');return;}
+  const name=this.name.trim().normalize('NFC');
+  if(kind==='PROFILE'){
+   if(!name||new TextEncoder().encode(name).length>120||/[\u0000-\u001f\u007f]/.test(name)){this.error.set('Kiểm tra họ tên.');return;}
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(this.birth)||this.birth<'1900-01-01'||this.birth>this.today()){this.error.set('Ngày sinh từ 1900 đến hôm nay.');return;}
+   if(!Number.isInteger(this.priority)||this.priority<0||this.priority>3){this.error.set('Vui lòng chọn đối tượng hợp lệ.');return;}
+  }
+  if(kind==='PHOTO'&&!this.photo){this.error.set('Chọn ảnh JPEG/PNG để cập nhật.');return;}
+  const id=crypto.randomUUID();this.busy.set(true);let settled=false;
+  const accept=(r:{id:string;status:string;message:string})=>{if(r.id!==id||r.status!=='CONFIRMED')throw new Error('Chưa xác nhận được cập nhật trên thẻ.');this.photo=null;this.photoPreview.set('');this.message.set(r.message);this.confirmed.emit();settled=true;};
+  try{
+   const prior=await this.attempts.settle(this.handle(),st.terminalId,this.reader);if(prior.length){await this.fetch();throw new Error('Thông tin thẻ đã được cập nhật. Kiểm tra lại trước khi xác nhận.');}
+   await this.auth.refreshCsrf();const payload=kind==='PROFILE'?{id,cardHandle:this.handle(),kind,expectedRevision:snapshot.revision,fullName:name,birthDate:this.birth,priorityCode:this.priority}:{id,cardHandle:this.handle(),expectedRevision:snapshot.revision,photoBase64:this.photo};
+   const operation=await firstValueFrom(this.http.post<Operation>(kind==='PROFILE'?'/api/v1/card-operations/counter':'/api/v1/card-photo-requests/counter',payload));if(operation.id!==id||operation.kind!==kind)throw new Error('Nội dung cập nhật chưa khớp.');
+   accept(await this.bridge.cardAction(st.terminalId,id,this.handle(),{kind},this.reader,'SUBMIT','','',null));
+  }catch(e){if(!await this.attempts.discard('card-operations',id))try{accept(await this.bridge.cardAction(st.terminalId,id,this.handle(),{kind},this.reader,'RECOVER','','',null));}catch{/* Reconcile only evidence of a write, without locking the draft form. */}if(!settled)this.error.set(requestError(e));}
+  finally{if(settled)try{await this.fetch();}catch{this.error.set('Thẻ đã cập nhật. Bấm Làm mới để xem kết quả.');}this.busy.set(false);}
+ }
 }

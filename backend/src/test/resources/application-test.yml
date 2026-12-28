@@ -4,6 +4,8 @@ spring:
     username: ${TEST_DB_USERNAME:transport_app}
     password: ${TEST_DB_PASSWORD:${DB_PASSWORD:}}
 app:
+  top-up:
+    key-file: target/test-top-up-authority.key
   terminal:
     local-bootstrap: false
   bootstrap:

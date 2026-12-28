@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Local card bridge and scoped backend grants
-  version: 2.0.0
+  version: 2.3.0
   description: >-
     Same-machine development only. Browser PIN is only sent to loopback8765, never backend8080.
     Default bridge Origins are http://127.0.0.1:4200 and http://localhost:4200; exact Host required.
@@ -19,7 +19,13 @@ paths:
   /bridge/issue:
     post:
       summary: Issue or reconcile one bound web request
-      description: Serial device access; body maximum4096 bytes. PIN is wiped from application-owned buffers after use.
+      description: >-
+        Serial device access; body maximum4096 bytes. New website requests use default PIN111111
+        and submit ISSUE once. The website offers no deferred issuance or recovery screen.
+        Each issuance has its own journal in issuance-attempts/{issuanceId}.sqlite, separate
+        from the shared financial queue. Definite prewrite failures are marked FAILED.
+        After WRITE_STARTED, evidence and technical RECOVER support remain intact; no write is replayed.
+        Optional PIN and RECOVER are retained only for technical compatibility, not the website flow.
       requestBody:
         required: true
         content:
@@ -27,12 +33,12 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [issuanceId, grant, reader, pin, mode]
+              required: [issuanceId, grant, reader, mode]
               properties:
                 issuanceId: {type: string, format: uuid}
                 grant: {type: string, description: Scoped token minted by backend, pattern: '^[a-f0-9]{64}$'}
                 reader: {type: string, maxLength: 256}
-                pin: {type: string, pattern: '^[0-9]{6}$', writeOnly: true}
+                pin: {type: string, pattern: '^([0-9]{6})?$', writeOnly: true, description: 'Omit or leave empty for new website cards; legacy requests keep their original PIN.'}
                 mode: {type: string, enum: [ISSUE, RECOVER]}
       responses:
         '200': {description: 'id/cardCode/status/message; CONFIRMED only after required photo completes; ISSUING may require explicit continuation'}
@@ -49,7 +55,7 @@ paths:
       security: [{staffSession: []}]
       summary: Mint five-minute RAM-only scoped delegation, CSRF required
       description: >-
-        Requires enabled ADMIN/OPERATOR creator and enabled terminal. No PIN accepted.
+        Requires enabled ADMIN creator and enabled terminal. No PIN accepted.
         Token usage additionally requires terminal key; valid web session is checked on each request.
         Scope is only this issuance and its backend-linked initial-photo operation.
       requestBody:
@@ -74,7 +80,8 @@ paths:
       description: >-
         Uses shared card workflow queue and durable journal/outbox. UUID is stable across reload/retry.
         RECOVER without journal never starts a new write; a settled backend intent can be returned without a card.
-        A stored receipt only needs HTTP ACK, not reader or PIN. After WRITE_STARTED, only read receipt, never resend TOP_UP.
+        Customer PIN is not accepted. Backend authenticates the counter and web delegation; the card verifies an AES-CMAC credit authorization.
+        A stored authenticated receipt only needs HTTP ACK, not a reader. After WRITE_STARTED, only read receipt, never resend the write.
       requestBody:
         required: true
         content:
@@ -82,14 +89,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [requestId, grant, reader, cardHandle, amount, pin, mode]
+              required: [requestId, grant, reader, cardHandle, amount, mode]
               properties:
                 requestId: {type: string, format: uuid}
                 grant: {type: string, pattern: '^[a-f0-9]{64}$'}
                 reader: {type: string, maxLength: 256, description: Empty allowed for HTTP-only recovery}
                 cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
                 amount: {type: integer, minimum: 1, maximum: 5000000}
-                pin: {type: string, writeOnly: true, description: Six ASCII digits for card access; empty for HTTP-only recovery}
                 mode: {type: string, enum: [SUBMIT, RECOVER]}
       responses:
         '200': {description: 'id/status/amount/balanceAfter/counter/message/needsReconcile; status SUCCESS or REJECTED'}
@@ -126,6 +132,92 @@ paths:
       responses:
         '200': {description: 'requestId/actor/terminalId/cardHandle/amount; intent need not exist yet'}
         '403': {description: Invalid or expired grant, device key, role or web session}
+  /bridge/card-action:
+    post:
+      summary: Update profile/photo or reset PIN by counter authority, purchase a pass, or reconcile
+      description: >-
+        Uses the shared queue and existing maintenance/travel journal. Authorization is validated before card access,
+        and physical card identity before any write. READ_PASS grants allow PREVIEW only; PASS, RESET_PIN, PROFILE and PHOTO grants
+        allow SUBMIT or RECOVER. Web READ_PASS/PASS, new PROFILE/PHOTO operations and RESET_PIN use card-verified counter authorization, with no customer PIN.
+        RESET_PIN always restores 111111 and requires a PIN change before subsequent customer use, including recovery of a blocked PIN.
+        Legacy PIN grants remain compatible with old clients; the website offers RESET_PIN instead.
+        A preview expires after five minutes and binds current balance, bookings and pricing to the web actor/card.
+        A saved travel receipt or settled backend intent can be reconciled without a reader or PIN.
+        PIN recovery reads the existing operation receipt; it never writes a new PIN.
+        PROFILE and PHOTO use a previously prepared web operation, claimed and executed automatically by the local bridge.
+        The bridge checks the operation kind and card, writes, reads back and confirms. After WRITE_STARTED it only reconciles.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, grant, reader, cardHandle, mode]
+              properties:
+                requestId: {type: string, format: uuid}
+                grant: {type: string, pattern: '^[a-f0-9]{64}$'}
+                reader: {type: string, maxLength: 256}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                mode: {type: string, enum: [PREVIEW, SUBMIT, RECOVER]}
+                previewId: {type: string, format: uuid, nullable: true}
+                pin: {type: string, pattern: '^([0-9]{6})?$', writeOnly: true, description: 'Legacy PIN clients only; omit for web PASS/READ_PASS and counter-authorized admin operations.'}
+                newPin: {type: string, pattern: '^([0-9]{6})?$', writeOnly: true, description: 'Only for PIN SUBMIT; must differ from current PIN and 111111.'}
+      responses:
+        '200': {description: 'id/status/message; PREVIEW adds previewId/balance/passes/quotes; PASS returns SUCCESS or REJECTED; RESET_PIN, legacy PIN, PROFILE and PHOTO return CONFIRMED'}
+        '400': {description: Invalid request; no secrets echoed}
+        '403': {description: Origin or Host denied}
+        '409': {description: 'Busy, card error, expired preview or uncertain outcome. safeToSubmit=true permits explicit retry of the same UUID only; otherwise reconcile.'}
+        '413': {description: Body over4096 bytes}
+  /api/v1/bridge/action-grants:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    post:
+      security: [{staffSession: []}]
+      summary: Mint five-minute scoped card action delegation; staff session and CSRF required
+      description: >-
+        ADMIN only; the terminal must be an enabled service counter.
+        PINs are not accepted. Existing requests must retain the same card, actor, terminal and purchase terms.
+        Every delegated request rechecks the enabled web user and live web session.
+        PROFILE and PHOTO require an existing prepared operation of the same kind, card and actor.
+        An unclaimed prepared operation may be claimed by the chosen service counter; an already claimed one stays bound to its counter.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, terminalId, cardHandle, action]
+              properties:
+                requestId: {type: string, format: uuid}
+                terminalId: {type: string}
+                cardHandle: {type: string, pattern: '^[a-f0-9]{32}$'}
+                action: {$ref: '#/components/schemas/CardActionSpec'}
+      responses:
+        '200': {description: 'token/expiresAt/actor; do not persist or log token'}
+        '400': {description: Invalid or unexpected fields}
+        '403': {description: Invalid role, card scope, terminal, action or purchase terms}
+        '429': {description: Active grant limit reached}
+  /api/v1/terminal/bridge/action-authorizations/{id}:
+    servers: [{url: 'http://127.0.0.1:8080'}]
+    get:
+      summary: Check action grant and terminal credential before any card access
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: 'requestId/actor/terminalId/cardHandle/action'}
+        '403': {description: Invalid or expired grant, terminal credential or web session}
 components:
+  schemas:
+    CardActionSpec:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: 'PASS requires all purchase fields below. All other kinds reject purchase fields. PROFILE and PHOTO bind requestId to an existing prepared operation.'
+      properties:
+        kind: {type: string, enum: [READ_PASS, PASS, RESET_PIN, PIN, PROFILE, PHOTO]}
+        scope: {type: integer, minimum: 1, maximum: 3}
+        start: {type: string, format: date, description: 'Read-only automatic start: bookingDate for new rights, otherwise day after last overlapping paid period. New requests cannot choose another date.'}
+        feeConfirmed: {type: boolean, description: 'Always false for new self-service purchases; true retained only for historical reconciliation.'}
+        expectedFee: {type: integer, minimum: 0, maximum: 10000000}
   securitySchemes:
     staffSession: {type: apiKey, in: cookie, name: TRANSPORT_SESSION}

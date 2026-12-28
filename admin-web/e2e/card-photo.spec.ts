@@ -14,11 +14,12 @@ test.beforeEach(async({page})=>{
  });
 });
 
-test('photo is decoded on restored issuance request',async({page})=>{
+test('retired issuance request URLs cannot restore old request photos',async({page})=>{
+ let requested=false;page.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/photo'))requested=true;});
  await page.goto('/issuance-requests/new?request='+id);
- const image=page.getByAltText('Ảnh đính kèm phiếu phát hành');
- await expect(image).toBeVisible();
- await expect.poll(()=>image.evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
+ await expect(page).toHaveURL(/\/issuance-requests\/new$/);
+ await expect(page.getByAltText('Ảnh đính kèm phiếu phát hành')).toHaveCount(0);
+ expect(requested).toBe(false);
 });
 
 test('missing photo shows a placeholder and refresh can load a new photo',async({page})=>{
@@ -35,20 +36,18 @@ test('missing photo shows a placeholder and refresh can load a new photo',async(
 
 test('replacement photo is decoded in preview',async({page})=>{
  await page.goto('/cards/'+id);
+ await page.getByRole('button',{name:'Chỉnh sửa thông tin',exact:true}).click();
  await page.getByLabel('Ảnh mới JPEG/PNG').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:png});
  const image=page.getByAltText('Ảnh đề nghị ghi vào thẻ');
  await expect(image).toBeVisible();
  await expect.poll(()=>image.evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
 });
 
-test('auditor cannot see or request a card photo',async({page})=>{
- await page.route('**/api/v1/me',route=>route.fulfill({json:{id:2,username:'audit',displayName:'Audit',enabled:true,roles:['AUDITOR']}}));
+test('USER cannot request a photo when the scoped card lookup denies access',async({page})=>{
+ await page.route('**/api/v1/me',route=>route.fulfill({json:{id:2,username:'passenger',displayName:'Passenger',enabled:true,roles:['USER']}}));
+ await page.route('**/api/v1/customer/workspace/cards/'+id,route=>route.fulfill({status:404,json:{message:'Không tìm thấy thẻ trong tài khoản của bạn.'}}));
  let requested=false;page.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/photo'))requested=true;});
- await page.goto('/cards/'+id);
- await expect(page.getByRole('heading',{name:'Chi tiết thẻ',exact:true})).toBeVisible();
- await expect(page.getByText('TEST-001',{exact:true})).toBeVisible();
- await expect(page.getByAltText('Ảnh chân dung chủ thẻ')).toHaveCount(0);
- expect(requested).toBe(false);
+ await page.goto('/cards/'+id);await expect(page.getByRole('alert')).toContainText('Không tìm thấy thẻ');await expect(page.getByAltText('Ảnh chân dung chủ thẻ')).toHaveCount(0);expect(requested).toBe(false);
 });
 
 test('selected photo is decoded in issuance preview',async({page})=>{

@@ -1,0 +1,4 @@
+.sidebar .brand{margin-bottom:1.75rem}
+.sidebar nav .nav-icon{display:block;width:20px;height:20px;flex:0 0 20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sidebar nav a>span{min-width:0;line-height:1.5}
+@media(max-width:700px){.sidebar .brand{margin-bottom:1rem}.sidebar nav a{justify-content:flex-start;gap:.6rem;text-align:left;font-size:.75rem}.sidebar nav .nav-icon{width:18px;height:18px;flex-basis:18px}}

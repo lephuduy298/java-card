@@ -3,7 +3,7 @@ import {HttpClient,HttpParams} from '@angular/common/http';
 import {firstValueFrom} from 'rxjs';
 import {AuthService,errorMessage} from './auth';
 
-export function label(value:string|null|undefined):string{return ({TOP_UP:'Nạp tiền',TRIP:'Vé lượt',RENEW:'Gia hạn vé tháng',PENDING:'Đang chờ',UNKNOWN:'Chưa rõ kết quả',SUCCESS:'Thành công',REJECTED:'Bị từ chối',ACTIVE:'Hoạt động',SUSPENDED:'Tạm ngưng',LOST:'Báo mất',RETIRED:'Ngừng sử dụng',QUEUED:'Đã xếp hàng',ACKED:'Đã tiếp nhận',ISSUANCE:'Phát hành',PROFILE:'Hồ sơ',PHOTO:'Ảnh',PIN:'PIN',OK:'Hợp lệ',INSUFFICIENT:'Ví không đủ tiền',NO_PASS:'Chưa có vé tháng',EXPIRED:'Vé hết hạn',WRONG_ROUTE:'Vé không đúng tuyến',NOT_YET_VALID:'Vé chưa hiệu lực',SCOPE_CHANGE_ACTIVE:'Không thể đổi phạm vi vé đang hiệu lực'} as Record<string,string>)[value??'']??value??'Chưa xác nhận';}
+export function label(value:string|null|undefined):string{return ({TOP_UP:'Nạp tiền',TRIP:'Vé lượt',RENEW:'Mua / gia hạn vé tháng',PENDING:'Đang chờ',UNKNOWN:'Chưa rõ kết quả',SUCCESS:'Thành công',REJECTED:'Bị từ chối',ACTIVE:'Hoạt động',SUSPENDED:'Tạm ngưng',LOST:'Báo mất',RETIRED:'Ngừng sử dụng',QUEUED:'Đã xếp hàng',ACKED:'Đã tiếp nhận',ISSUANCE:'Phát hành',PROFILE:'Hồ sơ',PHOTO:'Ảnh',PIN:'PIN',UNLOCK_PIN:'Mở khóa thẻ',RESET_PIN:'Mở khóa thẻ và reset mã PIN',LOCKED:'Bị khóa',OK:'Hợp lệ',INSUFFICIENT:'Số dư không đủ',NO_PASS:'Chưa có vé tháng',EXPIRED:'Vé hết hạn',WRONG_ROUTE:'Vé không đúng tuyến',NOT_YET_VALID:'Vé chưa hiệu lực',SCOPE_CHANGE_ACTIVE:'Không thể đổi phạm vi vé đang hiệu lực',SCHEDULE_FULL:'Lịch vé đã đầy'} as Record<string,string>)[value??'']??value??'Chưa xác nhận';}
 export function money(value:number|null|undefined):string{return value==null?'Chưa xác nhận':new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:0}).format(value);}
 export function datesValid(from:string,to:string):boolean{return !from||!to||from<=to;}
 export interface Paged<T>{items:T[];total:number;page:number;size:number;masked?:boolean;}
@@ -21,7 +21,7 @@ export abstract class PagedScreen<T>{
   if(this.loading())return;this.error.set('');this.items.set([]);this.total.set(0);
   if(!datesValid(this.from,this.to)){this.error.set('Đến ngày phải bằng hoặc sau Từ ngày.');return;}
   this.loading.set(true);
-  try{const data=await firstValueFrom(this.http.get<Paged<T>>(this.endpoint,{params:this.params()}));if(!data.masked){this.items.set(data.items??[]);this.total.set(data.total??0);}}
+  try{const data=await firstValueFrom(this.http.get<Paged<T>>(this.auth.readApi(this.endpoint),{params:this.params()}));if(!data.masked){this.items.set(data.items??[]);this.total.set(data.total??0);}}
   catch(e){this.error.set(errorMessage(e));}finally{this.loading.set(false);}
  }
 }

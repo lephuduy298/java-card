@@ -6,12 +6,51 @@ info:
   description: |
     W1 issuance only, TERMINAL_REPORTED evidence. No financial operation or PIN in HTTP.
     Staff login/CSRF from foundation.openapi.yaml is required. Terminal writes additionally require a registered enabled counter key.
-    Browser ADMIN can view all, OPERATOR only own records, AUDITOR sees masked name/birth/priority/digest.
+    Browser ADMIN manages the registry. USER accesses its own linked card through customer.openapi.yaml.
 servers:
   - url: http://127.0.0.1:8080
 security:
   - session: []
 paths:
+  /api/v1/issuance-requests/{clientRequest}/discard:
+    post:
+      summary: End the website attempt without creating a pending UI workflow
+      description: Creator ADMIN and CSRF required. Preserve confirmed cards and uncertain-write evidence; never delete request photos or replay a card write.
+      parameters:
+        - {name: clientRequest, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Existing card state or empty body when no request was committed}
+        '403': {description: Invalid role, creator or CSRF}
+  /api/v1/terminal/issuances/{id}/discard:
+    post:
+      summary: Record a definite prewrite failure from the authenticated local issuance attempt
+      description: Bound staff/delegation and service-counter credentials required. Existing confirmed issuance is preserved. After WRITE_STARTED the bridge preserves its journal and uses existing uncertainty handling.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                beforeWrite: {type: boolean}
+      responses:
+        '200': {description: Issuance state; FAILED only for definite unwritten attempts}
+        '403': {description: Wrong creator, terminal or delegation}
+  /api/v1/terminal/cards/{handle}/pin-policy:
+    get:
+      summary: Read whether a confirmed card must change its initial PIN before service
+      security:
+        - terminalId: []
+          terminalKey: []
+      parameters:
+        - {name: handle, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{32}$'}}
+      responses:
+        '200': {description: 'cardHandle and changeRequired only; available to enabled counters and stations. No PIN or profile data.'}
+        '403': {description: Invalid or disabled terminal credentials}
+        '409': {description: Card has not been confirmed as issued}
   /api/v1/terminal/issuances:
     post:
       summary: Reserve identifiers, idempotent by clientRequestId and canonical profile digest
@@ -27,12 +66,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [clientRequestId, fullName, birthDate, priorityCode]
+              required: [clientRequestId, fullName, birthDate, priorityCode, phoneNumber]
               properties:
                 clientRequestId: {type: string, format: uuid}
                 fullName: {type: string, description: 'NFC, nonblank, max 120 UTF-8 bytes, no control characters'}
                 birthDate: {type: string, format: date, description: '1900-01-01 through today in Asia/Ho_Chi_Minh'}
                 priorityCode: {type: integer, minimum: 0, maximum: 3}
+                phoneNumber: {type: string, description: 'Required Vietnamese mobile; existing account phone returns PHONE_IN_USE even without account creation.'}
       responses:
         '200': {$ref: '#/components/responses/Card'}
         '400': {description: Invalid profile/JSON, including any PIN field}
@@ -77,6 +117,7 @@ paths:
                 fullName: {type: string}
                 birthDate: {type: string, format: date}
                 priorityCode: {type: integer, minimum: 0, maximum: 3}
+                phoneNumber: {type: string, nullable: true, description: 'Phone read back from card; must match reservation, including absence.'}
       responses:
         '200': {$ref: '#/components/responses/Card'}
         '409': {description: Readback does not match the reserved identity/profile}
@@ -98,8 +139,9 @@ paths:
       parameters:
         - {in: query, name: page, schema: {type: integer, minimum: 0, maximum: 100000, default: 0}}
         - {in: query, name: size, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
-        - {in: query, name: q, schema: {type: string, maxLength: 120}, description: 'Literal code/name substring; AUDITOR searches code only'}
-        - {in: query, name: status, schema: {type: string, enum: ['',ISSUING,UNKNOWN,CONFIRMED]}}
+        - {in: query, name: q, schema: {type: string, maxLength: 120}, description: 'Literal code/name substring, or exact normalized current Vietnamese phone number (0xxxxxxxxx / +84xxxxxxxxx). Matches and totals are applied before pagination in both storage modes.'}
+        - {in: query, name: status, schema: {type: string, enum: ['',ISSUING,UNKNOWN,CONFIRMED,FAILED]}, description: Issuance lifecycle filter retained for existing clients}
+        - {in: query, name: managementStatus, schema: {type: string, enum: ['',ACTIVE,LOCKED,LOST,SUSPENDED,RETIRED]}, description: 'Usage status filter, applied before pagination and name/code search pagination. LOST/RETIRED/SUSPENDED take precedence over a PIN lock. Restricted to confirmed cards when supplied.'}
       responses:
         '200':
           description: Page
@@ -145,11 +187,17 @@ components:
         createdBy: {type: string}
         cardHandle: {type: string}
         cardCode: {type: string, maxLength: 24, description: 'New codes: TC + Vietnam allocation year (4 digits) + yearly sequence (at least 6 digits, expanding beyond 999999). Existing codes are preserved.', example: TC2026000001}
-        fullName: {type: string, description: 'Registration name, or Đã ẩn for AUDITOR'}
+        pinChangeRequired: {type: boolean, readOnly: true, description: 'New website cards start true. Only a confirmed PIN change clears it. Existing cards retain false on migration.'}
+        fullName: {type: string, description: 'Registration name'}
         birthDate: {type: string, format: date, nullable: true}
         priorityCode: {type: integer, description: '-1 when masked'}
+        phoneNumber: {type: string, nullable: true, description: 'Required canonical phone for new issuance. Null remains possible on historical cards. Registry rows use the current profile phone.'}
+        replacementId: {type: string, format: uuid, nullable: true, readOnly: true, description: 'Set only by ADMIN reissue from a LOST card; cannot be supplied to ordinary issuance.'}
+        accountLinked: {type: boolean, readOnly: true, description: 'Registry only: this card is currently linked to an application account.'}
+        accountRequested: {type: boolean, description: 'Durable post-confirmation enrollment choice.'}
         requestDigest: {type: string, nullable: true}
-        status: {type: string, enum: [ISSUING,UNKNOWN,CONFIRMED]}
+        status: {type: string, enum: [ISSUING,UNKNOWN,CONFIRMED,FAILED]}
+        managementStatus: {type: string, nullable: true, readOnly: true, enum: [ACTIVE,LOCKED,LOST,SUSPENDED,RETIRED], description: 'Included in registry rows. Derived from card management and the retained PIN lock; null for an unconfirmed issuance.'}
         evidenceLevel: {type: string, enum: [TERMINAL_REPORTED]}
         createdAt: {type: string, format: date-time}
         confirmedAt: {type: string, format: date-time, nullable: true}

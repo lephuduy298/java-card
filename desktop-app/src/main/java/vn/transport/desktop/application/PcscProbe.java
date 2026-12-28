@@ -16,6 +16,9 @@ public final class PcscProbe {
             int index = args.length == 0 ? 0 : Integer.parseInt(args[0]);
             if (index < 0 || index >= readers.size()) throw new IllegalArgumentException("Chỉ số đầu đọc không hợp lệ.");
             System.out.println("SELECT / GET_STATUS: " + client.connect(readers.get(index)));
+            if(args.length>1&&args[1].equals("--credit-support")){
+                var support=client.counterCreditSupport();System.out.println("Credit support: "+support+"; component="+support.component());if(!support.supported())result=1;
+            }
             if (args.length > 1 && args[1].equals("--profile")) {
                 Console console = System.console();
                 if (console == null) throw new IllegalArgumentException("Cần chạy trên terminal để nhập PIN ẩn.");

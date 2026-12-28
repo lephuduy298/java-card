@@ -9,6 +9,7 @@ public final class OwnerPIN {
     public OwnerPIN(byte limit, byte max) { this.limit=limit; tries=limit; }
     public void update(byte[] b, short off, byte len) { value=Arrays.copyOfRange(b,off,off+len); tries=limit; validated=false; }
     public void reset() { if (validated) tries=limit; validated=false; }
+    public void resetAndUnblock() { tries=limit; validated=false; }
     public boolean check(byte[] b, short off, byte len) {
         validated=false;
         if (tries == 0) return false;
