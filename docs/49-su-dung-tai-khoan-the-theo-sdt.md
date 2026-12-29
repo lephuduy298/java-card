@@ -55,7 +55,7 @@ Quầy không đăng nhập ADMIN, không phát hành thẻ, đổi SĐT hoặc 
 
 - Android: chọn **Kích hoạt tài khoản** ở màn hình đăng nhập.
 - Web: chọn liên kết **Kích hoạt tài khoản**, địa chỉ `/activate`.
-- Nhập SĐT, mã kích hoạt 6 chữ số, mật khẩu mới và xác nhận mật khẩu. Mã kích hoạt 24 ký tự đã cấp trước bản cập nhật vẫn dùng được đến khi hết hạn hoặc bị cấp lại. Mã khôi phục mật khẩu giữ định dạng 24 ký tự.
+- Nhập SĐT, mã kích hoạt 6 chữ số, mật khẩu mới và xác nhận mật khẩu. Mã khôi phục mật khẩu cấp mới cũng gồm 6 chữ số (có thể bắt đầu bằng 0). Mã kích hoạt/khôi phục 24 ký tự đã cấp trước bản cập nhật vẫn dùng được đến khi hết hạn hoặc bị cấp lại.
 - Mật khẩu ít nhất 8 ký tự, tối đa 72 byte UTF-8. Thành công thì quay về đăng nhập bằng tài khoản của khách; không tự đăng nhập bằng mã.
 
 Mã kích hoạt có hạn **5 phút** kể từ khi cấp; mã khôi phục mật khẩu có hạn **24 giờ**. Cả hai dùng một lần. Mã kích hoạt cũ cũng không được dùng sau 5 phút kể từ lúc tạo dù thời hạn lưu trước đây dài hơn. Cấp mã mới hủy mã cũ. Mã hết hạn/đã dùng không xóa tài khoản hay thẻ; xin mã mới trên web hoặc tại quầy sau xác thực. Backend chỉ lưu giá trị kiểm chứng, không lưu mã rõ hoặc mật khẩu rõ.
@@ -66,16 +66,16 @@ SĐT dạng `+84...` được chuẩn hóa về dạng `0xxxxxxxxx`. Chưa tích
 
 Chỉ ADMIN thực hiện từ **Chi tiết thẻ → Tài khoản ứng dụng → Đổi số điện thoại**.
 
-1. Xác minh khách, đặt đúng thẻ tại đầu đọc, nhập SĐT mới và lý do.
+1. Xác minh khách, đặt đúng thẻ tại đầu đọc rồi bấm **Đọc thẻ**. Chỉ nhập SĐT mới, không cần nhập lý do. Hệ thống tự ghi mô tả thao tác vào lịch sử.
 2. Số mới được kiểm tra và giữ chỗ trước khi ghi. Tạo tài khoản thủ công trên web cũng không được chiếm số đang dành cho yêu cầu đổi.
-3. Bấm **Xác nhận ghi SĐT lên thẻ**. Snapshot và tên đăng nhập chỉ đổi sau bằng chứng ghi hợp lệ; tài khoản không bị tạo lại.
+3. Khi báo đã đọc đúng thẻ, bấm **Xác nhận ghi SĐT lên thẻ**. Hệ thống đọc lại mã định danh trước khi tạo yêu cầu và kiểm tra thẻ trong phiên ghi. Thẻ khác với thẻ đang mở bị từ chối; thay thẻ sau khi đọc không cho phép ghi nhầm. Snapshot và tên đăng nhập chỉ đổi sau bằng chứng ghi hợp lệ; tài khoản không bị tạo lại.
 4. Giữ mật khẩu, liên kết thẻ, ví, vé, lịch sử và PIN. Thu hồi phiên cũ; khách đăng nhập lại bằng số mới và mật khẩu hiện tại nếu tài khoản dùng SĐT để đăng nhập.
 
 Tài khoản chờ kích hoạt vẫn chờ kích hoạt nhưng mã cũ hết hiệu lực; cấp mã mới để bàn giao. Tài khoản đang ngưng không tự được mở lại. Số mới trùng tài khoản khác bị từ chối; số cũ không tự được giải phóng để gán cho người khác.
 
-Với USER cũ còn tên đăng nhập chữ, số liên hệ được cập nhật nhưng username được giữ. Chỉ tích **Chuyển tên đăng nhập hiện tại sang SĐT mới** nếu khách đồng ý chuyển sang đăng nhập bằng SĐT. Có thể xác minh lại số đã nằm trên thẻ để liên kết SĐT cho tài khoản cũ; vẫn cần xác nhận thẻ, lý do và bằng chứng cập nhật. Tài khoản SĐT đã đồng bộ nhập lại cùng số chỉ nhận thông báo không thay đổi, không ghi lại thẻ.
+Với USER cũ còn tên đăng nhập chữ, số liên hệ được cập nhật nhưng username được giữ. Chỉ tích **Chuyển tên đăng nhập hiện tại sang SĐT mới** nếu khách đồng ý chuyển sang đăng nhập bằng SĐT. Có thể xác minh lại số đã nằm trên thẻ để liên kết SĐT cho tài khoản cũ; vẫn cần xác nhận thẻ và bằng chứng cập nhật. Tài khoản SĐT đã đồng bộ nhập lại cùng số chỉ nhận thông báo không thay đổi, không ghi lại thẻ.
 
-Nếu mất phản hồi, giữ thẻ trên đầu đọc và dùng **Kiểm tra kết quả đổi số** hoặc tìm lại đầu đọc để hệ thống đối chiếu. Yêu cầu chắc chắn chưa ghi được hủy và có thể nhập lại; yêu cầu đã bắt đầu ghi giữ UUID/journal và không tự ghi ngược hoặc giải phóng số do hết thời gian.
+Nếu mất phản hồi, giữ thẻ trên đầu đọc, bấm **Đọc thẻ** rồi dùng **Kiểm tra kết quả đổi số** để hệ thống đối chiếu. Yêu cầu chắc chắn chưa ghi được hủy và có thể nhập lại; yêu cầu đã bắt đầu ghi giữ UUID/journal và không tự ghi ngược hoặc giải phóng số do hết thời gian.
 
 ## 6. Đổi và khôi phục mật khẩu
 

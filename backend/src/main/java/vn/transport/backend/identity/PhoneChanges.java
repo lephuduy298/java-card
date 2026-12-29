@@ -18,13 +18,14 @@ private final PassengerAccounts accounts;private final MaintenanceService operat
     public record Request(UUID id,String phoneNumber,String reason,boolean changeLogin){}
     @Transactional public MaintenanceService.Operation prepare(String handle,Request request,String actor){
         accounts.lockCard(handle);
-        if(request.id()==null||request.id().equals(new UUID(0,0))||request.reason()==null||request.reason().trim().length()<3||request.reason().length()>240)throw fail(400,"INVALID_PHONE_CHANGE","Nhập lý do đổi số điện thoại (3–240 ký tự).");
+        String reason=request.reason()==null||request.reason().isBlank()?"Cập nhật số điện thoại trên web":request.reason().trim();
+        if(request.id()==null||request.id().equals(new UUID(0,0))||reason.length()<3||reason.length()>240)throw fail(400,"INVALID_PHONE_CHANGE","Yêu cầu đổi số điện thoại không hợp lệ.");
         String phone=PhoneNumbers.required(request.phoneNumber());
         var previous=db.queryForList("SELECT * FROM account_phone_changes WHERE id=? FOR UPDATE",request.id().toString());
         if(!previous.isEmpty()){
             var old=previous.getFirst();
             if(!handle.equals(old.get("card_handle"))||!actor.equals(old.get("created_by")))throw fail(409,"REQUEST_CONFLICT","UUID đã thuộc thay đổi khác.");
-            old.put("new_phone",storage.readText("account_phone_changes",request.id().toString(),"new_phone",old.get("new_phone")));old.put("reason",storage.readText("account_phone_changes",request.id().toString(),"reason",old.get("reason")));if(!phone.equals(old.get("new_phone"))||!request.reason().trim().equals(old.get("reason"))||request.changeLogin()&&!Boolean.TRUE.equals(old.get("change_login")))throw fail(409,"REQUEST_CONFLICT","UUID đã thuộc thay đổi khác.");
+            old.put("new_phone",storage.readText("account_phone_changes",request.id().toString(),"new_phone",old.get("new_phone")));old.put("reason",storage.readText("account_phone_changes",request.id().toString(),"reason",old.get("reason")));if(!phone.equals(old.get("new_phone"))||!reason.equals(old.get("reason"))||request.changeLogin()&&!Boolean.TRUE.equals(old.get("change_login")))throw fail(409,"REQUEST_CONFLICT","UUID đã thuộc thay đổi khác.");
             return operations.list(handle).stream().filter(o->o.id().equals(request.id())).findFirst().orElseThrow();
         }
         accounts.noChange(handle);var snapshot=operations.snapshot(handle);
@@ -35,7 +36,7 @@ private final PassengerAccounts accounts;private final MaintenanceService operat
         if(userId!=null&&db.queryForObject("SELECT COUNT(*) FROM user_roles WHERE user_id=? AND role_name='USER'",Integer.class,userId)!=1)throw fail(409,"PASSENGER_REQUIRED","Chỉ đổi số cho tài khoản hành khách.");
         accounts.claim(phone,userId,request.id());
         db.update("UPDATE account_phone_claims SET request_id=? WHERE phone_number=?",request.id().toString(),storage.lookup("phone",phone));
-        db.update("INSERT INTO account_phone_changes(id,card_handle,user_id,old_phone,new_phone,change_login,reason,created_by) VALUES(?,?,?,?,?,?,?,?)",request.id().toString(),handle,userId,storage.write("account_phone_changes",request.id().toString(),"old_phone",snapshot.phoneNumber()),storage.write("account_phone_changes",request.id().toString(),"new_phone",phone),changeLogin,storage.write("account_phone_changes",request.id().toString(),"reason",request.reason().trim()),actor);
+        db.update("INSERT INTO account_phone_changes(id,card_handle,user_id,old_phone,new_phone,change_login,reason,created_by) VALUES(?,?,?,?,?,?,?,?)",request.id().toString(),handle,userId,storage.write("account_phone_changes",request.id().toString(),"old_phone",snapshot.phoneNumber()),storage.write("account_phone_changes",request.id().toString(),"new_phone",phone),changeLogin,storage.write("account_phone_changes",request.id().toString(),"reason",reason),actor);
         if(storage.enabled())db.update("UPDATE account_phone_changes SET new_phone_lookup=? WHERE id=?",storage.lookup("phone",phone),request.id().toString());
         return operations.reserveCounter(new MaintenanceService.Request(request.id(),handle,"PROFILE",snapshot.revision(),snapshot.fullName(),snapshot.birthDate(),snapshot.priorityCode(),null,null,phone),actor,null,true);
     }

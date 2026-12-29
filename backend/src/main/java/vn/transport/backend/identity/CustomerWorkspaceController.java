@@ -56,10 +56,11 @@ public class CustomerWorkspaceController {
     }
     private Map<String,Object> card(UserStore.LinkedCard linked,Authentication auth) {
         var c=issuance.detail(UUID.fromString(linked.id()),auth.getName(),true,false);
+        var profile=maintenance.readSnapshot(linked.cardHandle());
         var result=new LinkedHashMap<String,Object>();
         result.put("id",c.id());result.put("cardHandle",c.cardHandle());result.put("cardCode",c.cardCode());
-        result.put("fullName",c.fullName());result.put("birthDate",c.birthDate());result.put("priorityCode",c.priorityCode());
-        result.put("phoneNumber",c.phoneNumber());result.put("status",c.status());
+        result.put("fullName",profile.fullName());result.put("birthDate",profile.birthDate());result.put("priorityCode",profile.priorityCode());
+        result.put("phoneNumber",profile.phoneNumber());result.put("status",c.status());
         result.put("createdAt",c.createdAt());result.put("confirmedAt",c.confirmedAt());
         return result;
     }
@@ -98,7 +99,7 @@ public class CustomerWorkspaceController {
     @GetMapping("/cards/by-handle/{handle}/maintenance")
     public Object profile(@PathVariable String handle,Authentication auth) {
         own(auth,null,handle);var result=new LinkedHashMap<String,Object>();
-        result.put("snapshot",maintenance.snapshot(handle));return result;
+        result.put("snapshot",maintenance.readSnapshot(handle));return result;
     }
     @GetMapping("/cards/by-handle/{handle}/pin-status")
     public Object pinStatus(@PathVariable String handle,Authentication auth) {

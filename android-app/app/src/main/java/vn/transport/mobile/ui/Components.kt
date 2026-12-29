@@ -1,6 +1,7 @@
 package vn.transport.mobile.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -12,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import vn.transport.mobile.Load
+import vn.transport.mobile.R
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -36,9 +39,8 @@ fun statusName(status: String) = when (status) {
 
 @Composable fun Brand(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(if (compact) 34.dp else 44.dp).clip(RoundedCornerShape(12.dp)).background(Teal), contentAlignment = Alignment.Center) {
-            Text("T", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
+        Image(painterResource(R.drawable.transit_logo), contentDescription = null,
+            modifier = Modifier.size(if (compact) 34.dp else 44.dp).clip(RoundedCornerShape(12.dp)))
         Column { Text("TRANSIT", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium);if (!compact) Text("ĐỒNG HÀNH MỖI NGÀY", style = MaterialTheme.typography.labelSmall, color = Muted) }
     }
 }

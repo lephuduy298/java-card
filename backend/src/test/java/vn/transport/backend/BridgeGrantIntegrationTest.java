@@ -22,6 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 @SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test") @Transactional
 class BridgeGrantIntegrationTest {
+ @Test void cardReadGrantAllowsOnlyItsIdentityAuthorizationAndCannotBeginOrConfirmWrites()throws Exception{
+  var c=confirmedActionCard();UUID request=UUID.randomUUID();String read=grants.mintAction(request,terminal,c.cardHandle(),new BridgeGrants.ActionSpec("READ_CARD",null,null,null,null),actor,session).token();
+  mvc.perform(get("/api/v1/terminal/bridge/action-authorizations/"+request).header("X-Bridge-Grant",read).header("X-Terminal-Id",terminal).header("X-Terminal-Key",key)).andExpect(status().isOk()).andExpect(jsonPath("action.kind").value("READ_CARD")).andExpect(jsonPath("cardHandle").value(c.cardHandle()));
+  for(String path:List.of("/api/v1/terminal/card-operations","/api/v1/terminal/card-operations/counter","/api/v1/terminal/card-operations/"+request+"/begin-write","/api/v1/terminal/card-operations/"+request+"/counter-authorize","/api/v1/terminal/card-operations/"+request+"/counter-confirm","/api/v1/terminal/travel-intents"))mvc.perform(creditPost(path,read,Map.of())).andExpect(status().isForbidden());
+  assertThrows(IssuanceFailure.class,()->grants.check(read,terminal,"GET","/api/v1/terminal/bridge/action-authorizations/"+UUID.randomUUID()));assertThrows(IssuanceFailure.class,()->grants.check(read,"OTHER-TERMINAL","GET","/api/v1/terminal/bridge/action-authorizations/"+request));
+ }
  @Autowired vn.transport.backend.wallet.CounterTopUpAuthority credit;
  @Autowired vn.transport.backend.travel.TravelService travel;
  @Autowired vn.transport.backend.issuance.CardAttempts attempts;

@@ -92,6 +92,20 @@ class WebCardActionBridgeTest {
  @Test void wrongPhysicalCardIsRejectedBeforePinVerification()throws Exception{
   kind="PIN";actualHandle="b".repeat(32);var result=send(request("SUBMIT"));assertEquals(409,result.statusCode());assertTrue(result.body().contains("Không đúng thẻ"));assertEquals(0,verifications);assertEquals(0,writes);
  }
+ @Test void cardIdentityReadNeedsNoPinAndCannotWrite()throws Exception{
+  kind="READ_CARD";var result=send(request("PREVIEW").put("pin","").put("newPin",""));assertEquals(200,result.statusCode(),result.body());
+  var body=json.readTree(result.body());assertEquals("READ",body.path("status").asText());assertEquals(handle,body.path("cardHandle").asText());assertEquals(0,writes);assertEquals(0,verifications);assertEquals(1,requests.size());
+  assertEquals(409,send(request("SUBMIT").put("pin","")).statusCode());assertEquals(0,writes);
+ }
+ @Test void wrongCardCannotBeAcceptedByTheReadButton()throws Exception{
+  kind="READ_CARD";actualHandle="b".repeat(32);var result=send(request("PREVIEW").put("pin","").put("newPin",""));
+  assertEquals(409,result.statusCode(),result.body());assertTrue(result.body().contains("Không đúng thẻ"));assertEquals(0,writes);assertEquals(0,verifications);
+ }
+ @Test void switchingCardsAfterSuccessfulReadCannotWriteTheOtherCardsProfile()throws Exception{
+  kind="READ_CARD";assertEquals(200,send(request("PREVIEW").put("pin","").put("newPin","")).statusCode());
+  prepareMaintenance("PROFILE");actualHandle="b".repeat(32);var result=send(request("SUBMIT"));
+  assertEquals(409,result.statusCode(),result.body());assertTrue(result.body().contains("Không đúng thẻ"));assertEquals(0,writes);assertEquals(0,confirms);assertEquals(0,verifications);assertEquals("Old name",actualName);
+ }
  @Test void completedPassCanBeRecoveredWithoutReaderOrPin()throws Exception{
   readersAvailable=false;intent=json.createObjectNode().put("id",id.toString()).put("cardHandle",handle).put("status","SUCCESS").put("balanceAfter",300000);
   var result=send(request("RECOVER").put("reader",""));assertEquals(200,result.statusCode());assertEquals("SUCCESS",json.readTree(result.body()).path("status").asText());assertEquals(0,commands);assertEquals(0,writes);

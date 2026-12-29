@@ -34,6 +34,7 @@ class PhoneAccountsIntegrationTest {
     @Autowired IssuanceService issuance;@Autowired MaintenanceService maintenance;@Autowired CardAttempts attempts;
     @Autowired UserStore users;@Autowired PasswordEncoder encoder;@Autowired CounterTopUpAuthority keys;
     @Autowired MockMvc mvc;@Autowired ObjectMapper json;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     static final String ACTOR="phone_admin",TERMINAL="PHONE-ACCOUNT-TEST",KEY="b".repeat(64),PASSWORD="Passenger-password-2026",NEXT="Replacement-password-2026";
     static final AtomicInteger numbers=new AtomicInteger(12345000);
     static String phone(){return "09"+numbers.incrementAndGet();}
@@ -62,7 +63,7 @@ class PhoneAccountsIntegrationTest {
         var c=card(phone());var account=accounts.enroll(c.cardHandle(),ACTOR);
         for(String purpose:List.of("ACTIVATE","RESET")){
             var code=accounts.issueCode(c.cardHandle(),purpose,ACTOR);String password=purpose.equals("ACTIVATE")?"12345678":"abcdefgh";
-            assertTrue(code.code().matches(purpose.equals("ACTIVATE")?"[0-9]{6}":"[a-f0-9]{24}"));
+            assertTrue(code.code().matches("[0-9]{6}"));
             assertEquals("INVALID_PASSWORD",assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),code.code(),"1234567","1234567",purpose,"password-boundary")).code);
             assertEquals("INVALID_PASSWORD",assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),code.code(),password,"mismatch",purpose,"password-boundary")).code);
             assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM account_codes WHERE user_id=? AND purpose=? AND consumed_at IS NULL",Integer.class,account.userId(),purpose));
@@ -71,20 +72,42 @@ class PhoneAccountsIntegrationTest {
         }
     }
     @Test void accountIsPendingUntilItsSingleUseActivationCodeIsRedeemed(){var card=card(phone());var account=accounts.enroll(card.cardHandle(),ACTOR);assertEquals("PENDING_ACTIVATION",account.state());assertFalse(users.loadUserByUsername(account.username()).isEnabled());var code=accounts.issueCode(card.cardHandle(),"ACTIVATE",ACTOR);assertTrue(code.code().matches("[0-9]{6}"));assertEquals(TerminalBootstrap.hash(code.code()),db.queryForObject("SELECT code_hash FROM account_codes WHERE user_id=?",String.class,account.userId()));accounts.redeem(account.phoneNumber(),code.code(),PASSWORD,PASSWORD,"ACTIVATE","activation");assertEquals("ACTIVE",accounts.status(card.cardHandle()).state());assertTrue(encoder.matches(PASSWORD,users.loadUserByUsername(account.username()).getPassword()));assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),code.code(),PASSWORD,PASSWORD,"ACTIVATE","activation"));}
-    @Test void reissuedActivationCodesAreSixDigitsAndNeverReuseHistoricalCodes(){
+    @Test void reissuedAccountCodesAreSixDigitsAndNeverReuseHistoricalCodes(){
         var c=card(phone());accounts.enroll(c.cardHandle(),ACTOR);var seen=new HashSet<String>();
-        for(int i=0;i<8;i++){var code=accounts.issueCode(c.cardHandle(),"ACTIVATE",ACTOR);assertTrue(code.code().matches("[0-9]{6}"));assertTrue(seen.add(code.code()));}
+        for(String purpose:List.of("ACTIVATE","RESET")){
+            for(int i=0;i<8;i++){var code=accounts.issueCode(c.cardHandle(),purpose,ACTOR);assertTrue(code.code().matches("[0-9]{6}"));assertTrue(seen.add(code.code()));}
+            if(purpose.equals("ACTIVATE")){var code=accounts.issueCode(c.cardHandle(),purpose,ACTOR);accounts.redeem(c.phoneNumber(),code.code(),PASSWORD,PASSWORD,purpose,"reissue-codes");}
+        }
     }
-    @Test void anAlreadyIssuedLegacyActivationCodeStillWorksAfterTheUpdate(){
-        var c=card(phone());var account=accounts.enroll(c.cardHandle(),ACTOR);String legacy=UUID.randomUUID().toString().replace("-","").substring(0,24);
-        db.update("INSERT INTO account_codes(id,user_id,purpose,code_hash,auth_version,expires_at) SELECT ?,id,'ACTIVATE',?,auth_version,DATE_ADD(CURRENT_TIMESTAMP(6),INTERVAL 1 HOUR) FROM users WHERE id=?",UUID.randomUUID().toString(),TerminalBootstrap.hash(legacy),account.userId());
-        accounts.redeem(account.phoneNumber(),legacy,"12345678","12345678","ACTIVATE","legacy-code");assertEquals("ACTIVE",accounts.status(c.cardHandle()).state());
+    @Test void alreadyIssuedLegacyAccountCodesStillWorkAfterTheUpdate(){
+        var c=card(phone());var account=accounts.enroll(c.cardHandle(),ACTOR);
+        for(String purpose:List.of("ACTIVATE","RESET")){
+            String legacy=UUID.randomUUID().toString().replace("-","").substring(0,24);
+            db.update("INSERT INTO account_codes(id,user_id,purpose,code_hash,auth_version,expires_at) SELECT ?,id,?,?,auth_version,DATE_ADD(CURRENT_TIMESTAMP(6),INTERVAL 1 HOUR) FROM users WHERE id=?",UUID.randomUUID().toString(),purpose,TerminalBootstrap.hash(legacy),account.userId());
+            accounts.redeem(account.phoneNumber(),legacy,"12345678","12345678",purpose,"legacy-code");assertEquals("ACTIVE",accounts.status(c.cardHandle()).state());
+        }
     }
     @Test void regeneratedExpiredAndWrongPurposeCodesCannotSetPassword(){var card=card(phone());var account=accounts.enroll(card.cardHandle(),ACTOR);var old=accounts.issueCode(card.cardHandle(),"ACTIVATE",ACTOR);var code=accounts.issueCode(card.cardHandle(),"ACTIVATE",ACTOR);assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),old.code(),PASSWORD,PASSWORD,"ACTIVATE","codes"));assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),code.code(),PASSWORD,PASSWORD,"RESET","codes"));db.update("UPDATE account_codes SET expires_at=DATE_SUB(CURRENT_TIMESTAMP(6),INTERVAL 1 SECOND) WHERE user_id=?",account.userId());assertThrows(IssuanceFailure.class,()->accounts.redeem(account.phoneNumber(),code.code(),PASSWORD,PASSWORD,"ACTIVATE","codes"));assertEquals("PENDING_ACTIVATION",accounts.status(card.cardHandle()).state());}
     @Test void enrollingAgainIsIdempotentAndDuplicatePhoneNeverStealsOwnership(){String phone=phone();var first=card(phone);var second=card(phone);var account=accounts.enroll(first.cardHandle(),ACTOR);assertEquals(account.userId(),accounts.enroll(first.cardHandle(),ACTOR).userId());assertThrows(IssuanceFailure.class,()->accounts.enroll(second.cardHandle(),ACTOR));assertEquals(first.cardHandle(),users.linkedCard(account.userId()).cardHandle());assertNull(accounts.status(second.cardHandle()).userId());}
     @Test void requestedAccountIsCreatedOnlyAfterConfirmedCardAndSurvivesRepeatedProcessing(){var card=reserve(phone(),true);assertThrows(IssuanceFailure.class,()->accounts.provision(card.cardHandle()));confirm(card);var account=accounts.provision(card.cardHandle());assertNotNull(account.userId());assertEquals(account.userId(),accounts.provision(card.cardHandle()).userId());assertEquals("PENDING_ACTIVATION",account.state());}
     @Test void recoveryDoesNotChangePasswordUntilRedeemedAndRevokesOtherCodes(){var card=card(phone());var user=active(card.cardHandle());var code=accounts.issueCode(card.cardHandle(),"RESET",ACTOR);assertTrue(encoder.matches(PASSWORD,users.loadUserByUsername(user.username()).getPassword()));accounts.redeem(user.phoneNumber(),code.code(),NEXT,NEXT,"RESET","recovery");assertTrue(encoder.matches(NEXT,users.loadUserByUsername(user.username()).getPassword()));assertThrows(IssuanceFailure.class,()->accounts.redeem(user.phoneNumber(),code.code(),PASSWORD,PASSWORD,"RESET","recovery"));}
     @Test void phoneChangeCommitsLoginOnlyWithCardResultAndKeepsAccountAndPassword(){var card=card(phone());var old=active(card.cardHandle());String next=phone();var operation=change(card.cardHandle(),next);assertEquals(old.username(),accounts.status(card.cardHandle()).username());assertThrows(IssuanceFailure.class,()->accounts.enroll(card.cardHandle(),ACTOR));confirmChange(operation);var current=accounts.status(card.cardHandle());assertEquals(next,current.phoneNumber());assertEquals(next,current.username());assertEquals(old.userId(),current.userId());assertEquals("ACTIVE",current.state());assertEquals(card.cardHandle(),users.linkedCard(current.userId()).cardHandle());assertTrue(encoder.matches(PASSWORD,users.loadUserByUsername(next).getPassword()));confirmChange(operation);assertEquals(2L,db.queryForObject("SELECT auth_version FROM users WHERE id=?",Long.class,current.userId()));}
+    @Test void phoneChangeWithoutReasonUsesAnAutomaticAuditDescriptionAndStillWaitsForTheCard()throws Exception{
+        var c=card(phone());var old=active(c.cardHandle());String next=phone();UUID id=UUID.randomUUID();db.update("UPDATE card_issuances SET credit_key_version=1 WHERE card_handle=?",c.cardHandle());
+        mvc.perform(post("/api/v1/admin/cards/"+c.cardHandle()+"/phone-changes").with(csrf()).with(user(ACTOR).roles("ADMIN")).contentType("application/json").content(json.writeValueAsBytes(Map.of("id",id,"phoneNumber",next)))).andExpect(status().isOk()).andExpect(jsonPath("id").value(id.toString()));
+        assertEquals("Cập nhật số điện thoại trên web",db.queryForObject("SELECT reason FROM account_phone_changes WHERE id=?",String.class,id.toString()));assertEquals(old.username(),accounts.status(c.cardHandle()).username());
+        assertEquals(id,changes.prepare(c.cardHandle(),new PhoneChanges.Request(id,next,null,false),ACTOR).id());confirmChange(maintenance.claim(id,ACTOR,TERMINAL,true));assertEquals(next,accounts.status(c.cardHandle()).username());assertEquals(old.userId(),accounts.status(c.cardHandle()).userId());
+        var passenger=users.loadUserByUsername(next);
+        mvc.perform(get("/api/v1/customer/card").with(user(passenger))).andExpect(status().isOk()).andExpect(jsonPath("card.phoneNumber").value(next));
+        mvc.perform(get("/api/v1/customer/workspace/cards").with(user(passenger))).andExpect(status().isOk()).andExpect(jsonPath("items[0].phoneNumber").value(next));
+        mvc.perform(get("/api/v1/customer/workspace/cards/"+c.id()).with(user(passenger))).andExpect(status().isOk()).andExpect(jsonPath("phoneNumber").value(next));
+        mvc.perform(get("/api/v1/customer/workspace/cards/by-handle/"+c.cardHandle()+"/maintenance").with(user(passenger))).andExpect(status().isOk()).andExpect(jsonPath("snapshot.phoneNumber").value(next));
+        assertEquals(c.phoneNumber(),issuance.detail(UUID.fromString(c.id()),ACTOR,true,false).phoneNumber());
+    }
+    @Test void passengerProfileQueryWorksInAnIndependentMysqlReadOnlyTransaction(){
+        var readOnly=new org.springframework.transaction.support.TransactionTemplate(transactionManager);readOnly.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);readOnly.setReadOnly(true);
+        readOnly.executeWithoutResult(status->{var missing=assertThrows(IssuanceFailure.class,()->maintenance.readSnapshot("0".repeat(32)));assertEquals("MAINTENANCE_REJECTED",missing.code);assertEquals(409,missing.status);});
+    }
     @Test void failedPrewritePhoneChangeCanBeDiscardedButStartedWriteCannot(){var card=card(phone());active(card.cardHandle());String next=phone();var operation=change(card.cardHandle(),next);attempts.discard("card-operations",operation.id(),ACTOR,TERMINAL);assertEquals("FAILED",db.queryForObject("SELECT status FROM account_phone_changes WHERE id=?",String.class,operation.id().toString()));assertNull(db.queryForObject("SELECT request_id FROM account_phone_claims WHERE phone_number=?",String.class,next));var started=change(card.cardHandle(),next);attempts.begin("card-operations",started.id(),ACTOR,TERMINAL);assertThrows(IssuanceFailure.class,()->attempts.discard("card-operations",started.id(),ACTOR,TERMINAL));assertEquals("PENDING",db.queryForObject("SELECT status FROM account_phone_changes WHERE id=?",String.class,started.id().toString()));}
     @Test void duplicatePhoneIsRejectedBeforeCardWriteAndPendingCodesAreRevokedOnChange(){var a=card(phone());var b=card(phone());var account=accounts.enroll(a.cardHandle(),ACTOR);active(b.cardHandle());assertThrows(IssuanceFailure.class,()->change(a.cardHandle(),b.phoneNumber()));var code=accounts.issueCode(a.cardHandle(),"ACTIVATE",ACTOR);String next=phone();confirmChange(change(a.cardHandle(),next));assertEquals("PENDING_ACTIVATION",accounts.status(a.cardHandle()).state());assertThrows(IssuanceFailure.class,()->accounts.redeem(next,code.code(),PASSWORD,PASSWORD,"ACTIVATE","changed-pending"));assertEquals(account.userId(),accounts.status(a.cardHandle()).userId());}
     @Test void changingContactDoesNotRenameLegacyLoginWithoutExplicitConsent(){var card=card(phone());var account=active(card.cardHandle());db.update("UPDATE users SET username='phone_legacy_login' WHERE id=?",account.userId());String next=phone();confirmChange(change(card.cardHandle(),next));assertEquals("phone_legacy_login",accounts.status(card.cardHandle()).username());assertEquals(next,accounts.status(card.cardHandle()).phoneNumber());}

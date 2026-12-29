@@ -91,10 +91,10 @@ public class PassengerAccounts {
         db.update("UPDATE account_codes SET consumed_at=CURRENT_TIMESTAMP(6) WHERE user_id=? AND consumed_at IS NULL",account.userId());
         Instant expires=Instant.now().plus(purpose.equals("ACTIVATE")?Duration.ofMinutes(5):Duration.ofHours(24));
         for(int attempt=0;attempt<32;attempt++){
-            String code=purpose.equals("ACTIVATE")?String.format(Locale.ROOT,"%06d",random.nextInt(1_000_000)):secret();
+            String code=String.format(Locale.ROOT,"%06d",random.nextInt(1_000_000));
             String digest=hash(code);
             // Historical hashes are unique too. Never reuse an old code or change the
-            // internal random password generator when shortening the activation code.
+            // internal random password generator when shortening account codes.
             if(db.queryForObject("SELECT COUNT(*) FROM account_codes WHERE code_hash=?",Integer.class,digest)>0)continue;
             try{
                 db.update("INSERT INTO account_codes(id,user_id,purpose,code_hash,auth_version,expires_at) VALUES(?,?,?,?,?,?)",UUID.randomUUID().toString(),account.userId(),purpose,digest,user.get("auth_version"),Timestamp.from(expires));

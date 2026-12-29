@@ -1,7 +1,27 @@
+.account-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.25rem 0}
+.account-summary p{display:grid;justify-items:start;align-content:start;gap:.35rem;margin:0;min-width:0;font-size:.9rem}
+.account-summary p>span{font-size:.75rem;color:var(--muted)}
+.account-summary strong{overflow-wrap:anywhere}
+.account-state{font-size:.8rem;line-height:1.4;padding:.2rem .55rem;border-radius:5px;background:#edf1f4;color:#637584}
+.account-state-active{background:#e7f5ee;color:#227552}
+.account-actions{margin:0;gap:.5rem}
+.phone-change-form{display:grid;gap:1rem;margin-top:1rem;padding:1.25rem;background:#f8fafb;border:1px solid var(--line);border-radius:10px;min-width:0}
+.phone-change-heading h3{margin:0 0 .35rem;font-size:.95rem}
+.phone-change-heading p,.phone-change-note{margin:0;color:var(--muted);font-size:.8rem;line-height:1.6}
+.phone-change-fields{display:grid;grid-template-columns:minmax(0,1fr);max-width:28rem;gap:1rem}
+.phone-change-fields label{display:grid;gap:.5rem;min-width:0;font-size:.8rem;font-weight:600;color:#425e70}
+.phone-change-fields input{width:100%;min-height:42px;font-weight:400}
+.phone-change-fields input::placeholder{color:#8193a0}
+.phone-change-form .checkbox-label{white-space:normal;font-size:.8rem;line-height:1.6}
+.phone-change-actions{display:flex;justify-content:flex-end;align-items:center;gap:.5rem;padding-top:1rem;border-top:1px solid var(--line)}
+.phone-card-check{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+.phone-card-check p{margin:0;font-size:.8rem;color:var(--muted);line-height:1.6}
+.phone-card-check .phone-card-matched{color:#227552;font-weight:600}
+@media(max-width:600px){.account-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem .75rem}.account-summary p:first-child{grid-column:1/-1}.phone-change-form{padding:1rem}.phone-change-fields{grid-template-columns:1fr}.phone-change-actions{flex-direction:column-reverse;align-items:stretch}.phone-change-actions button{width:100%}}
 .account-code{margin:1.1rem 0;background:#f2f9f6;border-color:#d6e9e0;color:#58766b}
 .account-code-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-weight:600}
 .account-code-heading button{font-size:.75rem;padding:.3rem .5rem;flex-shrink:0}
-.account-code-value{display:block;margin:.5rem 0 .7rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.95rem;line-height:1.5;color:#176c57;user-select:all;overflow-wrap:anywhere}
+.account-code-value{display:block;margin:.5rem 0 .7rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:2rem;letter-spacing:.24rem;line-height:1.2;color:#176c57;user-select:all;overflow-wrap:anywhere}
 .activation-code-value{font-size:1.8rem;letter-spacing:.24rem;line-height:1.2}
 .account-code p{max-width:46rem;font-size:.75rem;line-height:1.65}
 .account-code-expiry{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:.6rem 0;font-size:.78rem}

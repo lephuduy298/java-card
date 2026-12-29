@@ -19,6 +19,11 @@ data class Transaction(
 )
 data class HistoryPage(val items: List<Transaction>, val total: Long, val page: Int, val size: Int, val cardLinked: Boolean) {
     val hasNext: Boolean get() = (page.toLong() + 1) * size < total
+    fun append(next: HistoryPage): HistoryPage {
+        require(next.page == page + 1 && next.size == size) { "Trang giao dịch trả về không khớp." }
+        if (!next.cardLinked) return next.copy(items = emptyList())
+        return next.copy(items = (items + next.items).associateBy { it.kind to it.id }.values.toList())
+    }
 }
 data class PassProduct(val code: String, val name: String, val days: Int, val basePrice: Long, val discount: Int?, val personalFare: Long?)
 data class RouteInfo(val id: Int, val code: String, val name: String, val baseFare: Long, val discount: Int?, val personalFare: Long?, val stations: List<String>)

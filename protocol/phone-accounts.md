@@ -31,4 +31,4 @@ Applet kiểm tra phiên bản, mục đích, cardHandle và SĐT hiện tại t
 
 Backend giữ challenge trong database, gắn với đúng thiết bị/UUID/thẻ/mục đích, hạn 120 giây. Chỉ nhận bằng chứng khớp challenge, MAC hợp lệ, SĐT hiện hành và quyền thiết bị QUAY_DICH_VU. ENROLL/STATUS lặp trong hạn chỉ trả trạng thái; CODE lặp không trả lại mã rõ. Cấp lại mã cần yêu cầu CODE mới và xác nhận của khách. Không gửi PIN lên backend.
 
-Mã kích hoạt/khôi phục thuộc backend, không ghi lên chip. Mã có 12 byte ngẫu nhiên biểu diễn bằng 24 ký tự hex, lưu SHA-256 và phiên bản tài khoản, hạn 24 giờ, dùng một lần. Tài khoản chờ kích hoạt chỉ trở thành tài khoản đăng nhập sau khi khách tự đặt mật khẩu.
+Mã kích hoạt/khôi phục thuộc backend, không ghi lên chip. Mã cấp mới gồm 6 chữ số ngẫu nhiên (có thể bắt đầu bằng 0), lưu SHA-256 và phiên bản tài khoản, dùng một lần. Mã kích hoạt có hạn 5 phút; mã khôi phục có hạn 24 giờ. Mã cũ gồm 24 ký tự hex vẫn dùng được đến khi hết hạn hoặc bị cấp lại; mã kích hoạt cũ cũng bị giới hạn 5 phút từ lúc tạo. Tài khoản chờ kích hoạt chỉ trở thành tài khoản đăng nhập sau khi khách tự đặt mật khẩu.

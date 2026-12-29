@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -19,6 +20,7 @@ data class TransitState(
     val initializing: Boolean = true, val user: Passenger? = null, val server: String = "",
     val loginBusy: Boolean = false, val loginError: String? = null, val notice: String? = null, val tab: Int = 0,
     val home: Load<HomeData> = Load(), val query: HistoryQuery = HistoryQuery(), val history: Load<HistoryPage> = Load(),
+    val historyLoadingMore: Boolean = false, val historyLoadMoreError: String? = null,
     val catalog: Load<Catalog> = Load(), val detail: Load<Transaction> = Load(), val detailOpen: Boolean = false,
     val passwordBusy: Boolean = false, val passwordError: String? = null,
     val accountCodeBusy: Boolean = false, val accountCodeError: String? = null, val accountCodeSuccess: Boolean = false,
@@ -44,6 +46,7 @@ interface TransitActions {
     fun showHistory(kind: String = "")
     fun historyFilter(kind: String, from: String, to: String)
     fun moveHistory(delta: Int)
+    fun loadMoreHistory() { moveHistory(1) }
     fun refreshHistory()
     fun refreshCatalog()
     fun showTransaction(transaction: Transaction)
@@ -85,12 +88,17 @@ class TransitViewModel(application: Application) : AndroidViewModel(application)
         generation++; stopRequests(); api.clear()
         mutable.value = TransitState(initializing = false, server = server, notice = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.")
     }
-    private fun <T> load(begin: (TransitState) -> TransitState, request: (TransitApi) -> T, success: (TransitState, T) -> TransitState, failure: (TransitState, String) -> TransitState, sessionRequired: Boolean = true): Job {
+    private fun <T> load(begin: (TransitState) -> TransitState, request: (TransitApi) -> T, success: (TransitState, T) -> TransitState, failure: (TransitState, String) -> TransitState, sessionRequired: Boolean = true, minimumLoadingMillis: Long = 0): Job {
         val version = generation; val service = api
         mutable.update(begin)
         return viewModelScope.launch {
             try {
-                val value = withContext(Dispatchers.IO) { request(service) }
+                val startedAt = System.nanoTime()
+                val value = try { withContext(Dispatchers.IO) { request(service) } }
+                finally {
+                    val remaining = minimumLoadingMillis - (System.nanoTime() - startedAt) / 1_000_000
+                    if (remaining > 0) delay(remaining)
+                }
                 if (version == generation) mutable.update { success(it, value) }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
@@ -143,14 +151,17 @@ class TransitViewModel(application: Application) : AndroidViewModel(application)
         if (mutable.value.purchaseBusy) return
         mutable.update { it.copy(tab = tab, purchaseScreen = null) }
         if (tab == 0 && !mutable.value.home.loading) refreshHome()
-        if (tab == 1 && !mutable.value.history.loading) refreshHistory()
+        if (tab == 1 && mutable.value.history.data == null && !mutable.value.history.loading) refreshHistory()
         if (tab == 2 && !mutable.value.catalog.loading) refreshCatalog()
     }
     override fun refreshHome() {
         if (mutable.value.user == null) return
         val previousCard = mutable.value.home.data?.card?.code
         homeJob?.cancel();homeJob = load({ it.copy(home = Load(loading = true)) }, TransitApi::home,
-            { old, value -> if (value.card?.code != previousCard) old.copy(home = Load(data = value), history = Load(), catalog = Load(), query = HistoryQuery(), retryPurchase = savedPurchase(old.user?.id)) else old.copy(home = Load(data = value), retryPurchase = savedPurchase(old.user?.id)) },
+            { old, value -> if (value.card?.code != previousCard) {
+                historyJob?.cancel()
+                old.copy(home = Load(data = value), history = Load(), historyLoadingMore = false, historyLoadMoreError = null, catalog = Load(), query = HistoryQuery(), retryPurchase = savedPurchase(old.user?.id))
+            } else old.copy(home = Load(data = value), retryPurchase = savedPurchase(old.user?.id)) },
             { old, error -> old.copy(home = Load(error = error)) })
     }
     override fun showHistory(kind: String) { mutable.update { it.copy(tab = 1, query = HistoryQuery(kind = kind)) };refreshHistory() }
@@ -158,14 +169,23 @@ class TransitViewModel(application: Application) : AndroidViewModel(application)
         mutable.update { it.copy(query = HistoryQuery(kind, from, to)) };refreshHistory()
     }
     override fun moveHistory(delta: Int) {
+        if (delta > 0) loadMoreHistory()
+    }
+    override fun loadMoreHistory() {
         val old = mutable.value
-        if (old.history.loading || old.query.page + delta < 0 || (delta > 0 && old.history.data?.hasNext != true)) return
-        mutable.update { it.copy(query = it.query.copy(page = it.query.page + delta)) };refreshHistory()
+        val history = old.history.data ?: return
+        if (old.user == null || old.history.loading || old.historyLoadingMore || !history.cardLinked || !history.hasNext) return
+        val previousQuery = old.query
+        val nextQuery = previousQuery.copy(page = history.page + 1)
+        historyJob = load({ it.copy(historyLoadingMore = true, historyLoadMoreError = null) }, { history.append(it.history(nextQuery)) },
+            { current, value -> if (current.query == previousQuery) current.copy(query = nextQuery, history = Load(data = value), historyLoadingMore = false, historyLoadMoreError = null) else current },
+            { current, error -> if (current.query == previousQuery) current.copy(historyLoadingMore = false, historyLoadMoreError = error) else current },
+            minimumLoadingMillis = 1000)
     }
     override fun refreshHistory() {
         if (mutable.value.user == null) return
-        val query = mutable.value.query
-        historyJob?.cancel();historyJob = load({ it.copy(history = Load(loading = true)) }, { it.history(query) },
+        val query = mutable.value.query.copy(page = 0)
+        historyJob?.cancel();historyJob = load({ it.copy(query = query, history = Load(loading = true), historyLoadingMore = false, historyLoadMoreError = null) }, { it.history(query) },
             { old, value -> old.copy(history = Load(data = value)) }, { old, error -> old.copy(history = Load(error = error)) })
     }
     override fun refreshCatalog() {

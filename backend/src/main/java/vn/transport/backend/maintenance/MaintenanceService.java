@@ -38,8 +38,10 @@ public class MaintenanceService {
   if(!admin&&!actor.equals(rows.getFirst().get("created_by"))) throw fail(403,"Thẻ không thuộc phạm vi nhân viên này.");
   if(!"CONFIRMED".equals(rows.getFirst().get("status"))) throw fail(409,"Thẻ chưa được xác nhận phát hành.");
  }
- public Snapshot snapshot(String handle) {
-  var rows=db.query("SELECT * FROM card_profiles WHERE card_handle=? FOR UPDATE",(r,n)->new Snapshot(handle,r.getInt("revision"),storage.text(r,"card_profiles",handle,"full_name"),storage.date(r,"card_profiles",handle,"birth_date"),storage.integer(r,"card_profiles",handle,"priority_code"),r.getInt("photo_length"),r.getTimestamp("observed_at").toInstant(),storage.text(r,"card_profiles",handle,"phone_number")),handle);
+ public Snapshot snapshot(String handle) {return snapshot(handle,true);}
+ public Snapshot readSnapshot(String handle) {return snapshot(handle,false);}
+ private Snapshot snapshot(String handle,boolean lock) {
+  var rows=db.query("SELECT * FROM card_profiles WHERE card_handle=?"+(lock?" FOR UPDATE":""),(r,n)->new Snapshot(handle,r.getInt("revision"),storage.text(r,"card_profiles",handle,"full_name"),storage.date(r,"card_profiles",handle,"birth_date"),storage.integer(r,"card_profiles",handle,"priority_code"),r.getInt("photo_length"),r.getTimestamp("observed_at").toInstant(),storage.text(r,"card_profiles",handle,"phone_number")),handle);
   if(rows.isEmpty()) throw fail(409,"Chưa có snapshot thẻ đã xác nhận.");return rows.getFirst();
  }
  private Operation byId(UUID id,boolean lock) {

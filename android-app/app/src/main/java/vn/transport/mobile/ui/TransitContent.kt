@@ -93,8 +93,10 @@ import vn.transport.mobile.TransitState
     Scaffold(containerColor = Background,
         topBar = { Surface(color = Background) { Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Brand(compact = true)
-            IconButton(onClick = { actions.selectTab(3) }, enabled = !state.purchaseBusy) { Icon(TransitIcons.Bell, "Thông báo sử dụng thẻ", Modifier.size(22.dp), tint = Teal) }
-            Surface(color = Color(0xFFE2F0EC), shape = RoundedCornerShape(12.dp)) { Text(state.user!!.displayName.trim().take(1).uppercase(), color = Teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = { actions.selectTab(3) }, enabled = !state.purchaseBusy) { Icon(TransitIcons.Bell, "Thông báo sử dụng thẻ", Modifier.size(22.dp), tint = Teal) }
+                Surface(color = Color(0xFFE2F0EC), shape = RoundedCornerShape(12.dp)) { Text(state.user!!.displayName.trim().take(1).uppercase(), color = Teal, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
+            }
         } } },
         bottomBar = { NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) { tabs.forEachIndexed { index, name -> NavigationBarItem(selected = state.tab == index, onClick = { actions.selectTab(index) },
             icon = { Icon(icons[index], null, Modifier.size(22.dp)) }, label = { Text(name, style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.testTag("tab-$index")) } } }

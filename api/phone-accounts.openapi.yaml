@@ -61,7 +61,7 @@ paths:
               required: [phoneNumber, code, password, confirmation, purpose]
               properties:
                 phoneNumber: {type: string, description: Canonical number or +84 input}
-                code: {type: string, pattern: '^(?:[0-9]{6}|[a-fA-F0-9]{24})$', description: 'ACTIVATE accepts a new six-digit code or an outstanding legacy 24-character code; RESET uses a 24-character recovery code.'}
+                code: {type: string, pattern: '^(?:[0-9]{6}|[a-fA-F0-9]{24})$', description: 'ACTIVATE and RESET accept a new six-digit code or an outstanding legacy 24-character code.'}
                 password: {type: string, format: password, minLength: 8, maxLength: 72}
                 confirmation: {type: string, format: password}
                 purpose: {type: string, enum: [ACTIVATE, RESET]}
@@ -158,11 +158,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [id, phoneNumber, reason]
+              required: [id, phoneNumber]
               properties:
                 id: {type: string, format: uuid}
                 phoneNumber: {type: string}
-                reason: {type: string, minLength: 3, maxLength: 240}
+                reason: {type: string, minLength: 3, maxLength: 240, description: 'Optional for legacy clients. Omitted or blank values use an automatic audit description.'}
                 changeLogin: {type: boolean, default: false, description: Explicitly migrate a legacy non-phone login. Phone logins always change with the phone.}
       responses:
         '200': {description: Idempotent PROFILE card operation including phoneNumber; no snapshot/login changed until confirmation}
@@ -188,6 +188,6 @@ components:
     Code:
       type: object
       properties:
-        code: {type: string, minLength: 6, maxLength: 24, description: 'ACTIVATE: six random decimal digits including possible leading zeros, valid for 5 minutes. RESET: 24 lowercase hexadecimal characters, valid for 24 hours. Returned once.'}
+        code: {type: string, minLength: 6, maxLength: 6, pattern: '^[0-9]{6}$', description: 'Six random decimal digits including possible leading zeros. ACTIVATE: valid for 5 minutes. RESET: valid for 24 hours. Returned once.'}
         purpose: {type: string, enum: [ACTIVATE, RESET]}
         expiresAt: {type: string, format: date-time, description: 'Server deadline. ACTIVATE expires 5 minutes after issue; RESET expires 24 hours after issue.'}

@@ -5,12 +5,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import vn.transport.mobile.TransitActions
@@ -19,10 +21,31 @@ import vn.transport.mobile.data.Transaction
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
 
 @Composable fun HistoryScreen(state: TransitState, actions: TransitActions) {
     var dateField by remember { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val listState = rememberLazyListState()
+    val currentState by rememberUpdatedState(state)
+    val currentActions by rememberUpdatedState(actions)
+    LaunchedEffect(state.query.kind, state.query.from, state.query.to, state.history.loading) {
+        if (state.history.loading) listState.scrollToItem(0)
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val latest = currentState
+            val history = latest.history.data
+            val layout = listState.layoutInfo
+            // Match the current page so an old layout cannot immediately request another page after append.
+            val atEnd = layout.visibleItemsInfo.lastOrNull()?.key == "history-footer-${history?.page}" &&
+                !listState.canScrollForward
+            if (history != null && history.items.isNotEmpty() && history.hasNext && history.cardLinked &&
+                !latest.history.loading && !latest.historyLoadingMore && latest.historyLoadMoreError == null &&
+                atEnd) history.page else null
+        }.distinctUntilChanged().collect { page -> if (page != null) currentActions.loadMoreHistory() }
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("history-list"), state = listState, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { SectionTitle("Lịch sử giao dịch", "Các giao dịch của thẻ đang liên kết", trailing = { RefreshButton(state.history.loading, actions::refreshHistory) }) }
         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("" to "Tất cả", "TOP_UP" to "Nạp tiền", "RENEW" to "Vé tháng", "TRIP" to "Di chuyển").forEach { (key, name) -> FilterChip(selected = state.query.kind == key, onClick = { actions.historyFilter(key, state.query.from, state.query.to) }, label = { Text(name) }) }
@@ -35,13 +58,25 @@ import java.time.ZoneOffset
         item { LoadState(state.history, actions::refreshHistory) { history ->
             if (!history.cardLinked) EmptyState("Chưa có thẻ liên kết", "Liên hệ quầy dịch vụ để liên kết thẻ với tài khoản.", TransitIcons.History)
             else if (history.items.isEmpty()) EmptyState("Chưa có giao dịch phù hợp", "Thử thay đổi bộ lọc hoặc làm mới sau khi thẻ được đồng bộ.", TransitIcons.History)
-            else Text("${history.total} giao dịch · Trang ${history.page + 1}", color = Muted, style = MaterialTheme.typography.bodySmall)
+            else Text("Đã tải ${history.items.size} / ${history.total} giao dịch", color = Muted, style = MaterialTheme.typography.bodySmall)
         } }
         items(state.history.data?.items.orEmpty(), key = { it.kind + it.id }) { item -> TransactionCard(item) { actions.showTransaction(item) } }
-        state.history.data?.takeIf { it.total > it.size }?.let { history -> item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            OutlinedButton(onClick = { actions.moveHistory(-1) }, enabled = !state.history.loading && history.page > 0) { Icon(TransitIcons.Back, null, Modifier.size(18.dp));Text("Trang trước") }
-            OutlinedButton(onClick = { actions.moveHistory(1) }, enabled = !state.history.loading && history.hasNext) { Text("Trang sau");Icon(TransitIcons.Next, null, Modifier.size(18.dp)) }
-        } } }
+        state.history.data?.takeIf { it.items.isNotEmpty() }?.let { history -> item(key = "history-footer-${history.page}") {
+            Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
+                when {
+                    state.historyLoadingMore -> Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("history-loading-more"), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Đang tải thêm giao dịch…", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    state.historyLoadMoreError != null -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(state.historyLoadMoreError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        OutlinedButton(onClick = actions::loadMoreHistory) { Text("Thử tải lại") }
+                    }
+                    !history.hasNext -> Text("Đã hiển thị tất cả giao dịch", modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    else -> Unit
+                }
+            }
+        } }
     }
     dateField?.let { field -> CalendarDialog(if (field == "from") "Chọn ngày bắt đầu" else "Chọn ngày kết thúc", if (field == "from") state.query.from else state.query.to,
         onDismiss = { dateField = null }, onDate = { date -> actions.historyFilter(state.query.kind, if (field == "from") date else state.query.from, if (field == "to") date else state.query.to);dateField = null }) }
@@ -59,8 +94,16 @@ import java.time.ZoneOffset
     Surface(onClick = click, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = androidx.compose.ui.graphics.Color.White, border = androidx.compose.foundation.BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconBadge(when (transaction.kind) { "TOP_UP" -> TransitIcons.Wallet;"TRIP" -> TransitIcons.Bus;else -> TransitIcons.Ticket })
-                Column(Modifier.weight(1f)) { Text(transactionName(transaction.kind), style = MaterialTheme.typography.titleMedium);Text(dateTime(transaction.createdAt), style = MaterialTheme.typography.bodySmall, color = Muted) }
+                IconBadge(when (transaction.kind) { "TOP_UP" -> TransitIcons.Wallet;"TRIP" -> when (transaction.route) { 1 -> TransitIcons.Bus;2 -> TransitIcons.Train;else -> TransitIcons.Ticket };else -> TransitIcons.Ticket })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(transactionName(transaction.kind), style = MaterialTheme.typography.titleMedium)
+                    if (transaction.kind == "TRIP") {
+                        val vehicle = when (transaction.route) { 1 -> "Xe buýt";2 -> "Tàu điện";else -> "Di chuyển" }
+                        val station = transaction.station?.takeIf { it > 0 }?.let { "Trạm $it" } ?: "Chưa có thông tin trạm"
+                        Text("$vehicle · $station", style = MaterialTheme.typography.bodySmall, color = Teal)
+                    }
+                    Text(dateTime(transaction.createdAt), style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
                 Icon(TransitIcons.Next, "Xem chi tiết", Modifier.size(18.dp), tint = Muted)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

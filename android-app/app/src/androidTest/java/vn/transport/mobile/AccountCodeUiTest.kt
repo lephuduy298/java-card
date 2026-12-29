@@ -56,11 +56,15 @@ class AccountCodeUiTest {
         compose.setContent { TransitTheme { TransitContent(state.value, actions) } }
         compose.onNodeWithText("Có mã khôi phục").performScrollTo().performClick()
         compose.onNodeWithTag("code-phone").performScrollTo().performTextInput("0912345678")
-        compose.onNodeWithTag("account-code").performScrollTo().performTextInput("b".repeat(24))
+        compose.onNodeWithText("Mã khôi phục 6 chữ số").assertExists()
+        compose.onNodeWithTag("account-code").performScrollTo().performTextInput("01234")
         compose.onNodeWithTag("code-password").performScrollTo().performTextInput("Passenger-password-2026")
         compose.onNodeWithTag("code-confirmation").performScrollTo().performTextInput("Passenger-password-2026")
+        compose.onNodeWithTag("redeem-account-code").assertIsNotEnabled()
+        compose.onNodeWithTag("account-code").performScrollTo().performTextInput("5")
         compose.onNodeWithTag("redeem-account-code").performClick()
         assertEquals("RESET", actions.redemption?.last())
+        assertEquals("012345", actions.redemption?.get(1))
         compose.runOnIdle { state.value = state.value.copy(accountCodeError = "Mã đã hết hạn") }
         compose.onNodeWithTag("redeem-account-code").assertIsNotEnabled()
         compose.onNodeWithText("Mã đã hết hạn").performScrollTo().assertIsDisplayed()

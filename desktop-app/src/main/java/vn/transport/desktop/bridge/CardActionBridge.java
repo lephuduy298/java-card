@@ -30,6 +30,13 @@ final class CardActionBridge {
   try{auth=api.authorizeCardAction(r.grant(),r.requestId());if(!r.cardHandle().equals(auth.cardHandle()))throw new IllegalStateException("Quyền thao tác không khớp thẻ.");}
   catch(Exception e){throw new Failure(e.getMessage(),!r.mode().equals("RECOVER"));}
   var action=auth.action();boolean preview=r.mode().equals("PREVIEW");
+  if(action.kind().equals("READ_CARD")){
+   if(!preview||r.pin().length!=0||r.newPin().length!=0)throw new Failure("Đọc thẻ không nhận PIN hoặc yêu cầu ghi.",true);
+   try{
+    connect(r);var identity=card.identity();if(!identity.cardHandle().equals(r.cardHandle()))throw new IllegalStateException("Thẻ đã thay đổi trong lúc đọc. Đặt đúng thẻ đang mở rồi đọc lại.");
+    return Map.of("id",r.requestId(),"status","READ","cardHandle",identity.cardHandle(),"issuanceId",identity.issuanceId(),"message","Đã đọc đúng thẻ đang mở. Giữ thẻ trên đầu đọc đến khi hoàn tất.");
+   }catch(Exception e){throw new Failure(e.getMessage(),true);}
+  }
   if(preview!=action.kind().equals("READ_PASS")||!Set.of("READ_PASS","PASS","PIN","RESET_PIN","UNLOCK_PIN","PROFILE","PHOTO").contains(action.kind()))throw new Failure("Quyền không đúng chức năng.",true);
   try(var journal=new IssuanceJournal(journalFile)){
    journal.retireUnwrittenWebIssuance();

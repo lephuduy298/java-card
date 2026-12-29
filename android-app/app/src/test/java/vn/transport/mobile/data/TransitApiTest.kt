@@ -86,11 +86,11 @@ class TransitApiTest {
         assertEquals(401, error.status);assertTrue(store.read().isEmpty());assertEquals(4, server.requestCount)
     }
     @Test fun historySendsOnlyFiltersAndUsesServerPagination() {
-        server.enqueue(response("""{"items":[],"total":42,"page":1,"size":20,"cardLinked":true}"""))
+        server.enqueue(response("""{"items":[],"total":42,"page":1,"size":10,"cardLinked":true}"""))
         val result = api.history(HistoryQuery("TOP_UP", "2026-12-01", "2026-12-23", 1))
         assertTrue(result.hasNext);assertEquals(42L, result.total)
         val request = server.takeRequest().requestUrl!!
-        assertEquals("TOP_UP", request.queryParameter("kind"));assertEquals("1", request.queryParameter("page"));assertNull(request.queryParameter("cardHandle"))
+        assertEquals("TOP_UP", request.queryParameter("kind"));assertEquals("1", request.queryParameter("page"));assertEquals("10", request.queryParameter("size"));assertNull(request.queryParameter("cardHandle"))
     }
     @Test fun homeRejectsResponsesFromDifferentCardLinks() {
         server.enqueue(response("""{"card":{"id":"one","cardCode":"TC1","managementStatus":"ACTIVE"},"wallet":null}"""))

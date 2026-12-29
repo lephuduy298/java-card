@@ -30,7 +30,7 @@ import vn.transport.mobile.TransitState
             else {
                 Text("Nhập SĐT và mã được cấp, sau đó tự đặt mật khẩu ít nhất 8 ký tự.")
                 OutlinedTextField(phone, { phone = it }, label = { Text("Số điện thoại") }, singleLine = true, enabled = !state.accountCodeBusy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth().testTag("code-phone"))
-                OutlinedTextField(code, { if (it.length <= 24) code = it }, label = { Text(if (purpose == "ACTIVATE") "Mã kích hoạt 6 chữ số" else "Mã khôi phục") }, keyboardOptions = KeyboardOptions(keyboardType = if (purpose == "ACTIVATE") KeyboardType.Number else KeyboardType.Text), singleLine = true, enabled = !state.accountCodeBusy, modifier = Modifier.fillMaxWidth().testTag("account-code"))
+                OutlinedTextField(code, { if (it.length <= 24) code = it }, label = { Text(if (purpose == "ACTIVATE") "Mã kích hoạt 6 chữ số" else "Mã khôi phục 6 chữ số") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, enabled = !state.accountCodeBusy, modifier = Modifier.fillMaxWidth().testTag("account-code"))
                 OutlinedTextField(password, { password = it }, label = { Text("Mật khẩu mới") }, singleLine = true, enabled = !state.accountCodeBusy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth().testTag("code-password"))
                 OutlinedTextField(confirmation, { confirmation = it }, label = { Text("Nhập lại mật khẩu") }, singleLine = true, enabled = !state.accountCodeBusy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth().testTag("code-confirmation"))
                 state.accountCodeError?.let { Information(it, true) }
@@ -38,6 +38,6 @@ import vn.transport.mobile.TransitState
         } },
         confirmButton = {
             if (state.accountCodeSuccess) TextButton(onClick = close) { Text("Về đăng nhập") }
-            else TextButton(onClick = { actions.redeemAccount(phone, code, password, confirmation, purpose) }, enabled = !state.accountCodeBusy && phone.isNotBlank() && code.isNotBlank() && password.length >= 8 && password == confirmation, modifier = Modifier.testTag("redeem-account-code")) { Text(if (state.accountCodeBusy) "Đang xử lý…" else "Đặt mật khẩu") }
+            else TextButton(onClick = { actions.redeemAccount(phone, code, password, confirmation, purpose) }, enabled = !state.accountCodeBusy && phone.isNotBlank() && code.trim().matches(Regex("(?:[0-9]{6}|[a-fA-F0-9]{24})")) && password.length >= 8 && password == confirmation, modifier = Modifier.testTag("redeem-account-code")) { Text(if (state.accountCodeBusy) "Đang xử lý…" else "Đặt mật khẩu") }
         }, dismissButton = { if (!state.accountCodeSuccess) TextButton(onClick = close, enabled = !state.accountCodeBusy) { Text("Hủy") } })
 }

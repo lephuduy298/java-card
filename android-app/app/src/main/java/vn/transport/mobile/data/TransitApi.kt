@@ -105,7 +105,7 @@ class TransitApi(server: String, storage: SessionStorage, allowHttp: Boolean) {
         if (card?.code != passes.cardCode) throw ApiException(409, "Thẻ liên kết vừa thay đổi. Vui lòng làm mới để tải lại.")
         return HomeData(card, wallet, passes)
     }
-    fun history(query: HistoryQuery) = JsonModels.history(request("GET", "/api/v1/customer/transactions", query = mapOf("kind" to query.kind, "from" to query.from, "to" to query.to, "page" to query.page.toString(), "size" to "20")))
+    fun history(query: HistoryQuery) = JsonModels.history(request("GET", "/api/v1/customer/transactions", query = mapOf("kind" to query.kind, "from" to query.from, "to" to query.to, "page" to query.page.toString(), "size" to "10")))
     fun transaction(item: Transaction) = JsonModels.transaction(request("GET", "/api/v1/customer/transactions/${item.kind}/${item.id}"))
     fun catalog() = JsonModels.catalog(request("GET", "/api/v1/customer/catalog"))
     fun cardEvents(cursor: CardEventCursor? = null): CardEventPage {

@@ -51,7 +51,7 @@ public class BridgeGrants {
   grants.put(TerminalBootstrap.hash(token),new Grant(actor,terminal,null,id,expires,session,handle,amount,admin,null,null));return new Issued(token,expires,actor);
  }
  public synchronized Issued mintAction(UUID id,String terminal,String handle,ActionSpec action,String actor,HttpSession session){
-  if(id==null||id.equals(new UUID(0,0))||terminal==null||!terminal.matches("[A-Z0-9_-]{3,64}")||handle==null||!handle.matches("[a-f0-9]{32}")||action==null||!Set.of("READ_PASS","PASS","PIN","RESET_PIN","UNLOCK_PIN","PROFILE","PHOTO").contains(Objects.toString(action.kind(),"")))throw denied();
+  if(id==null||id.equals(new UUID(0,0))||terminal==null||!terminal.matches("[A-Z0-9_-]{3,64}")||handle==null||!handle.matches("[a-f0-9]{32}")||action==null||!Set.of("READ_CARD","READ_PASS","PASS","PIN","RESET_PIN","UNLOCK_PIN","PROFILE","PHOTO").contains(Objects.toString(action.kind(),"")))throw denied();
   if(action.kind().equals("PASS")){
    if(action.scope()==null||action.scope()<1||action.scope()>3||action.start()==null||action.start().getYear()<2000||action.start().getYear()>2099||action.feeConfirmed()==null||action.expectedFee()==null||action.expectedFee()<0||action.expectedFee()>10000000)throw denied();
   }else if(action.scope()!=null||action.start()!=null||action.feeConfirmed()!=null||action.expectedFee()!=null)throw denied();
@@ -129,6 +129,7 @@ public class BridgeGrants {
   }
   if(g.action()!=null){
    String auth="/api/v1/terminal/bridge/action-authorizations/"+g.clientRequest();
+   if(g.action().kind().equals("READ_CARD")){if(!method.equals("GET")||!path.equals(auth))throw denied();return g;}
    String kind=g.action().kind();boolean prepared=Set.of("PROFILE","PHOTO").contains(kind);String root="/api/v1/terminal/"+(Set.of("PIN","RESET_PIN","UNLOCK_PIN","PROFILE","PHOTO").contains(kind)?"card-operations/":"travel-intents/")+g.clientRequest();
    boolean permitted=method.equals("GET")&&path.equals(auth)
     ||method.equals("GET")&&Set.of("READ_PASS","PASS").contains(kind)&&path.equals("/api/v1/terminal/pricing")

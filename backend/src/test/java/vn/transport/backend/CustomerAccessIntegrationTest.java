@@ -232,6 +232,16 @@ class CustomerAccessIntegrationTest {
         var plain=mvc.perform(get("/api/v1/customer/catalog").session(a.session())).andExpect(status().isOk()).andReturn();var root=json.readTree(plain.getResponse().getContentAsString());assertEquals(root.path("passProducts").get(0).path("basePrice"),root.path("passProducts").get(0).path("personalFare"));
     }
     private static final String WORKSPACE="/api/v1/customer/workspace";
+    @Test void customerCardReadsUseTheConfirmedProfileRatherThanOriginalIssuanceFields()throws Exception {
+        var c=card("Original profile",true);var staff=login(admin);link(staff,aliceId,c.cardCode()).andExpect(status().isOk());
+        db.update("UPDATE card_profiles SET full_name=?,birth_date=?,priority_code=?,phone_number=?,revision=2 WHERE card_handle=?","Updated profile",LocalDate.of(1999,2,3),2,"0987654321",c.cardHandle());
+        var a=login(alice);
+        mvc.perform(get(WORKSPACE+"/cards/"+c.id()).session(a.session())).andExpect(status().isOk()).andExpect(jsonPath("phoneNumber").value("0987654321")).andExpect(jsonPath("fullName").value("Updated profile")).andExpect(jsonPath("birthDate").value("1999-02-03")).andExpect(jsonPath("priorityCode").value(2));
+        mvc.perform(get(WORKSPACE+"/cards").session(a.session())).andExpect(status().isOk()).andExpect(jsonPath("items[0].phoneNumber").value("0987654321"));
+        mvc.perform(get(WORKSPACE+"/cards?q=Updated").session(a.session())).andExpect(status().isOk()).andExpect(jsonPath("total").value(1));
+        mvc.perform(get(WORKSPACE+"/cards?q=Original").session(a.session())).andExpect(status().isOk()).andExpect(jsonPath("total").value(0));
+        mvc.perform(get("/api/v1/customer/card").session(a.session())).andExpect(status().isOk()).andExpect(jsonPath("card.phoneNumber").value("0987654321"));
+    }
     @Test void sharedCardScreensResolveOnlyTheCurrentlyLinkedCard()throws Exception {
         var first=card("Đặng Ánh",true);var second=card("Bob",true);var staff=login(admin);
         link(staff,aliceId,first.cardCode());link(staff,bobId,second.cardCode());var a=login(alice);
